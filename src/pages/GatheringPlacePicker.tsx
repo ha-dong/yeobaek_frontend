@@ -1,4 +1,4 @@
-// 모임 장소 고르기 — 화면 가득 지도 (모임 만들기의 "지도" 줄을 누르면 열림)
+// //추가 (새 파일) 모임 장소 고르기 — 화면 가득 지도 (모임 만들기의 "지도" 줄을 누르면 열림)
 //  순서: 지도를 움직여 가운데 핀을 맞춤 → "선택 완료" → "장소명" 입력 (예: 난바역 3번 출구) → "모임 장소 등록" → 모임 만들기의 "모이는 위치" 에 들어감
 import { useRef, useState } from 'react';
 import { BottomSheet } from '../components/TripParts'; // 장소명 입력 시트 (아래에서 올라오는 창, 다른 화면과 같은 모양)
@@ -65,7 +65,7 @@ export function GatheringPlacePicker({ provider, searcher, initial, onDone, onCl
     const sameAsBefore = initial && Math.abs(initial.lat - at.lat) < NEAR && Math.abs(initial.lng - at.lng) < NEAR; // 전에 등록한 곳 그대로인지
     setChosen({
       provider,
-      providerPlaceId: sameAsSearched ? s.providerPlaceId : null, // 검색한 장소면 지도 회사 번호도 같이 (나중에 tbl_place 저장에 씀)
+      providerPlaceId: sameAsSearched ? s.providerPlaceId : undefined, // 검색한 장소면 지도 회사 번호도 같이 (나중에 tbl_place 저장에 씀)
       name: '',
       address: found?.address ?? `${at.lat.toFixed(5)}, ${at.lng.toFixed(5)}`,
       ...at,

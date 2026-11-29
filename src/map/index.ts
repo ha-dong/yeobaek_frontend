@@ -24,4 +24,5 @@ export type {
 
 // 기능 모듈이 생기면 여기에 추가
 // export { RouteMap, useRoute } from './route';        // 팀원 A
-// export { PlacePicker, PlaceSearchBox } from './place'; // 팀원 B
+// 팀원 B — 장소 검색 · 선택 · 저장 (모임 만들기 · 모임 장소 화면에서 사용)
+export { PlacePicker, PlaceSearchBox, PlacesMap, fetchPlaces, savePlace, providerForRegion, searcherFor } from './features';

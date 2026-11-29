@@ -24,7 +24,6 @@ import sushiPhoto from '../assets/gathering-sushi.jpg';
 import asakusaPhoto from '../assets/gathering-asakusa.jpg';
 import cafePhoto from '../assets/notebook-cafe.jpg';
 import tokyoPhoto from '../assets/destination-tokyo.jpg';
-<<<<<<< HEAD
 // 서버 호출 함수들: 모임 한 개 받기 · 참여 · 나가기, 그리고 서버 모양 → 화면 모양 번역기
 import { changeTogetherStatus, fetchTogether, joinTogether, leaveTogether, toGathering } from '../api/together'; // changeTogetherStatus = 모임장 마감 · 끝내기 버튼
 import { useAppState } from '../lib/appState';
@@ -33,11 +32,6 @@ import { Route, useNav } from '../lib/navigation';
 import { GatheringPlaceViewer } from './GatheringPlaceViewer'; // [지도] 작은 PlacesMap 대신 "지도로 확인해보아요" → 화면 가득 보기 전용 지도
 // 로그인한 내 정보(회원 번호) → 참여자 목록에 내가 있는지, 모임장이 나인지 판단
 import { getSessionUser } from '../lib/session';
-=======
-import { useAppState } from '../lib/appState';
-import { formatMDW, formatShort } from '../lib/dates';
-import { Route, useNav } from '../lib/navigation';
->>>>>>> 310fce8c98f6129c0c6e0713a13175008f9671fc
 import { Gathering, Member, useWorld } from '../lib/worldStore';
 import { KIND_LABEL } from './Map';
 
@@ -64,7 +58,6 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
   const world = useWorld();
   const g = world.getGathering(route.id);
   const [leaving, setLeaving] = useState(false);
-<<<<<<< HEAD
   // 서버에 요청 보내는 중인지 (true 인 동안 참여하기 버튼을 잠가 두 번 눌리지 않게)
   const [busy, setBusy] = useState(false);
   const [ending, setEnding] = useState(false); // "모임 끝내기" 확인 창을 열었는지 → 아래 ConfirmDialog 와 연결
@@ -97,8 +90,6 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
     // refresh 는 그릴 때마다 새로 만들어지는 함수라 재료 목록에 넣으면 무한 반복돼요. 그래서 serverId 만 봐요
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [serverId]);
-=======
->>>>>>> 310fce8c98f6129c0c6e0713a13175008f9671fc
 
   useEffect(() => {
     if (!g) reset({ name: 'connections' });
@@ -107,15 +98,11 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
   if (!g) return null;
 
   const joined = world.isJoined(g.id);
-  const count = world.memberCount(g);
+  const count = world.memberCount(g); // 서버 모임이면 서버가 세어 준 인원 (worldStore 에서 처리)
   const full = !joined && count >= g.maxPeople;
-<<<<<<< HEAD
   // 서버 모임이 모집 중(open)이 아니면(마감 close · 끝남 ended) 참여 버튼을 막아요
   const closed = Boolean(g.server && g.status && g.status !== 'open');
-  const me = world.profile.privacy.nickname ? world.profile.nickname : '여행자';
-=======
   const me = world.profile.nickname;
->>>>>>> 310fce8c98f6129c0c6e0713a13175008f9671fc
   const isDining = g.kind === 'dining';
   const photo = gatheringPhoto(g);
   const other = world.gatherings.find((x) => x.id !== g.id && x.kind !== g.kind);
@@ -128,7 +115,6 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
     ...g.members.filter((m) => m !== host),
   ];
 
-<<<<<<< HEAD
   // "이 모임에 참여하기" 버튼
   //  - 서버 모임: 서버에 참여 요청 → 성공이든 실패든 서버의 최신 인원으로 다시 맞춤
   //  - 예시 모임: 원래처럼 이 브라우저 안에서만 참여 처리
@@ -173,12 +159,6 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
     setBusy(false);
     const done = { open: '다시 모집을 시작했어요.', close: '모집을 마감했어요. 새로 들어올 수 없어요.', ended: '모임을 끝냈어요. 대화는 읽기만 할 수 있어요.' }; // 상태별 안내
     showToast(r.ok ? done[next] : r.message ?? '모임 상태를 바꾸지 못했어요.', r.ok ? 'success' : 'error'); // 실패하면 서버 문구(예: 모임장만 할 수 있어요) 그대로
-=======
-  const joinNow = () => {
-    if (full) return;
-    world.join(g.id);
-    showToast(`${g.title} 모임에 참여했어요. 대화방에서 인사해 보세요.`, 'success');
->>>>>>> 310fce8c98f6129c0c6e0713a13175008f9671fc
   };
 
   return (
@@ -193,7 +173,6 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
       bottomNav={<BottomNav active="connections" />}
     >
       {photo ? <img className="gathering-hero" src={photo} alt="" /> : <span className="gathering-hero gathering-hero-empty">{g.title}</span>}
-<<<<<<< HEAD
       {g.photos && g.photos.length > 1 && ( // 사진이 2장 이상이면 큰 사진 아래에 작은 사진 줄 (모임 만들기의 사진 칸과 같은 모양 photo-row)
         <div className="photo-row" aria-label={`모임 사진 ${g.photos.length}장`}>
           {g.photos.map((src, i) => (
@@ -203,8 +182,6 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
           ))}
         </div>
       )}
-=======
->>>>>>> 310fce8c98f6129c0c6e0713a13175008f9671fc
 
       <div className="chip-row">
         <span className="chip">
@@ -213,11 +190,8 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
         <span className={`chip ${joined || g.mine ? 'chip-solid' : ''}`}>
           {joined || g.mine ? '참여 완료' : '참여 전'} · {count} / {g.maxPeople}명
         </span>
-<<<<<<< HEAD
         {g.server && g.status === 'close' && <span className="chip">모집 마감</span>} {/* 모임장이 마감한 모임 표시 */}
         {g.server && g.status === 'ended' && <span className="chip">끝난 모임</span>} {/* 끝난 모임 표시 (대화는 읽기만) */}
-=======
->>>>>>> 310fce8c98f6129c0c6e0713a13175008f9671fc
         {g.sample && <span className="sample-badge">예시 모임</span>}
       </div>
 
@@ -248,12 +222,9 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
               </span>
             </div>
           </div>
-<<<<<<< HEAD
           <button type="button" className="map-link" onClick={openMap}>{/* 식사 모임에도 같은 링크 → openMap */}
             › 지도로 확인해보아요
           </button>
-=======
->>>>>>> 310fce8c98f6129c0c6e0713a13175008f9671fc
           {g.extraNote && <p className="info-extra">{g.extraNote}</p>}
         </section>
       ) : (
@@ -273,17 +244,8 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
                 </span>
               </div>
             </div>
-<<<<<<< HEAD
             <button type="button" className="map-link" onClick={openMap}>{/* "준비 중" 안내 → 모임장이 정한 위치 보기 */}
               › 지도로 확인해보아요
-=======
-            <button
-              type="button"
-              className="map-link"
-              onClick={() => showToast('지도 앱 연결은 아직 준비 중이에요. 장소 이름으로 직접 검색해 주세요.')}
-            >
-              › 지도에서 확인하기 (연결 필요)
->>>>>>> 310fce8c98f6129c0c6e0713a13175008f9671fc
             </button>
           </div>
         </section>
@@ -354,7 +316,6 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
           모임 대화 들어가기
         </button>
       ) : (
-<<<<<<< HEAD
         // closed(모집 끝) · busy(요청 중)일 때도 버튼 잠금 + 상황별 글자
         <button type="button" className="btn-primary btn-icon" onClick={joinNow} disabled={full || closed || busy}>
           {!full && !closed && <img src={messageWhite} alt="" width={22} height={22} />} {/* Figma Mobile 17 처럼 말풍선 아이콘 */}
@@ -372,13 +333,6 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
         </div>
       )}
       {(joined || g.mine) && !(g.mine && g.serverId) && ( // 서버 모임의 모임장은 위 버튼을 쓰므로 여기서 뺌 (모임장은 나갈 수 없음)
-=======
-        <button type="button" className="btn-primary" onClick={joinNow} disabled={full}>
-          {full ? '모집 인원이 다 찼어요' : '이 모임에 참여하기'}
-        </button>
-      )}
-      {(joined || g.mine) && (
->>>>>>> 310fce8c98f6129c0c6e0713a13175008f9671fc
         <button type="button" className="link-button link-center-brand" onClick={() => setLeaving(true)}>
           {g.mine ? '모임 닫기' : '모임 나가기'}
         </button>
@@ -399,7 +353,6 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
         </button>
       )}
 
-<<<<<<< HEAD
       {viewingMap && g.placeId && ( // 보기 전용 지도 (위치를 바꾸는 버튼 없음)
         <GatheringPlaceViewer placeId={g.placeId} title={g.place} onClose={() => setViewingMap(false)} />
       )}
@@ -418,8 +371,6 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
         />
       )}
 
-=======
->>>>>>> 310fce8c98f6129c0c6e0713a13175008f9671fc
       {leaving && (
         <ConfirmDialog
           title={g.mine ? '모임을 닫을까요?' : '모임에서 나갈까요?'}
@@ -427,7 +378,6 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
           confirmLabel={g.mine ? '닫기' : '나가기'}
           danger
           onCancel={() => setLeaving(false)}
-<<<<<<< HEAD
           // "나가기" 확인 버튼
           onConfirm={async () => {
             setLeaving(false);
@@ -448,11 +398,7 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
             }
 
             // 예시 · 데모 모임은 기존 그대로
-=======
-          onConfirm={() => {
->>>>>>> 310fce8c98f6129c0c6e0713a13175008f9671fc
             world.leave(g.id);
-            setLeaving(false);
             showToast(g.mine ? '모임을 닫았어요.' : '모임에서 나왔어요.');
             if (g.mine) reset({ name: 'connections' });
           }}
