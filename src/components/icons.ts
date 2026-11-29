@@ -108,6 +108,7 @@ export { default as footprintsWhite } from '../assets/icons/footprintsWhite.svg'
 export { default as heart } from '../assets/icons/heart.svg';
 export { default as heartWhite } from '../assets/icons/heartWhite.svg';
 export { default as bookOpen } from '../assets/icons/bookOpen.svg';
+export { default as usersGroup } from '../assets/icons/usersGroup.svg'; // 사람 두 명 아이콘 → 대화방 "모임 참여자들 볼 수 있어요" 줄
 export { default as check } from '../assets/icons/check.svg';
 export { default as send } from '../assets/icons/send.svg';
 export { default as circleCheck15 } from '../assets/icons/circleCheck15.svg';

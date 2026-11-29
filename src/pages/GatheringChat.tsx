@@ -2,14 +2,15 @@ import { SafeForm } from '../components/SafeForm';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { ScreenShell } from '../components/ScreenShell';
 import { BellButton, BottomNav, BottomSheet, ConfirmDialog } from '../components/TripParts';
-import { bookOpen, check, plusBrand, send } from '../components/icons';
+import { chevronUp, plusBrand, send, usersGroup } from '../components/icons'; // chevronUp = 명단 펼침 화살표, usersGroup = 사람 아이콘
+import { Avatar } from '../components/WorldParts'; // 동그란 프로필 그림 → 명단 칸마다 (모임 글 보기 "함께하는 사람" 과 같은 부품)
 import { useAppState } from '../lib/appState';
 import { fromISO, weekday } from '../lib/dates';
 import { Route, useNav } from '../lib/navigation';
-import { leaveTogether } from '../api/together'; // //추가 대화방 메뉴의 "모임 나가기" 를 서버에도 알림 → 인원 -1 (전에는 화면 메모리에서만 나갔음)
-// [채팅 시작] 켤 때 아래 2줄의 // 를 지우세요
+import { getSessionUser } from '../lib/session'; // 내 회원 번호 → 명단에서 "나" 표시 (원래 [채팅] 주석 안에 있던 줄을 밖으로 꺼냄)
+import { fetchTogether, leaveTogether } from '../api/together'; // fetchTogether = 명단을 펼 때 GET /api/together/{번호} 로 최신 참여자 받기. leaveTogether = "모임 나가기" 를 서버에도 알림
+// [채팅 시작] 켤 때 아래 줄의 // 를 지우세요 (getSessionUser 는 위에서 이미 가져옴)
 // import { fetchChatMessages, sendChatMessage, toChatMessage } from '../api/chat'; // 서버 대화 읽기 · 보내기 · 화면 모양으로 바꾸기 (api/chat.ts)
-// import { getSessionUser } from '../lib/session'; // 내 회원 번호 → 내가 보낸 말(오른쪽 말풍선)인지 구분
 // [채팅 끝]
 import { ChatMessage, Gathering, useWorld } from '../lib/worldStore';
 
@@ -24,6 +25,20 @@ export function memberLine(g: Gathering, me: string, includeMe: boolean): string
   return `${names.join(' · ')} / ${names.length}명`;
 }
 
+interface RosterPerson { // 명단 한 칸에 필요한 것만 모은 양식
+  key: string; // React 가 칸을 구분하는 이름표 (서버 모임 = 참여 기록 번호)
+  nickname: string; // 굵은 글씨로 보일 닉네임
+  label: string; // 아래 작은 글씨 (예: "모임장 · 10:25 참여", "나 · 10:40 참여")
+  me: boolean; // 나면 true → 눌러도 프로필로 안 감
+  host: boolean; // 모임장이면 true → 진한 동그라미
+}
+
+function localRoster(g: Gathering, me: string): RosterPerson[] { // 서버가 없는 예시 모임 · 서버 실패 때 쓰는 명단 (화면 메모장에 있는 사람으로 만듦)
+  const others = g.members.map((m, i) => ({ key: `m-${i}`, nickname: m.nickname, label: m.role ?? '참여자', me: false, host: m.role === '모임장' })); // 나를 뺀 참여자들 (메모장 순서 그대로)
+  const mine = { key: 'me', nickname: me, label: g.mine ? '모임장 · 나' : '나', me: true, host: Boolean(g.mine) }; // 나
+  return g.mine ? [mine, ...others] : [...others, mine]; // 내가 만든 모임이면 내가 1번(맨 먼저 들어옴), 아니면 내가 마지막
+}
+
 /** Mobile 19 Group Chat · 수첩에 저장되는 대화 */
 export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' }> }) {
   const { back, canGoBack, reset, replace, push } = useNav();
@@ -33,6 +48,8 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
   const [text, setText] = useState('');
   const [menu, setMenu] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false); // 명단을 펼쳤는지 → 화살표 방향 · 명단 보이기
+  const [roster, setRoster] = useState<RosterPerson[] | null>(null); // 받아 온 명단. null = 아직 불러오는 중 → "명단을 불러오는 중…"
   const endRef = useRef<HTMLDivElement>(null);
   const joined = g ? world.isJoined(g.id) || g.mine : false;
   const messages = g ? world.messagesOf(g.id) : [];
@@ -77,6 +94,41 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
   const me = world.profile.privacy.nickname ? world.profile.nickname : '여행자';
   const autosave = world.profile.privacy.autosave;
 
+  const togglePeople = async () => { // "모임 참여자들 볼 수 있어요" 를 누르면
+    if (peopleOpen) { // 이미 펼쳐져 있으면
+      setPeopleOpen(false); // 접기만 하고 끝
+      return;
+    }
+    setPeopleOpen(true); // 펼치기
+    if (!g.serverId) { // 예시 모임(서버 번호 없음)이면
+      setRoster(localRoster(g, me)); // 메모장 명단으로 바로
+      return;
+    }
+    setRoster(null); // "불러오는 중…" 보이기 (옛 명단이 잠깐 보이지 않게 지움)
+    const r = await fetchTogether(g.serverId); // GET /api/together/{번호} → members 가 들어온 순서(order by tm.id)로 옴
+    if (!r.ok) { // 서버가 꺼져 있거나 실패하면
+      setRoster(localRoster(g, me)); // 메모장 명단이라도 보여 줌
+      showToast(r.message ?? '참여자 명단을 불러오지 못했어요.', 'error');
+      return;
+    }
+    const myId = getSessionUser()?.id ?? null; // 내 회원 번호 → 어느 칸이 나인지
+    setRoster( // 서버 참여자 → 명단 칸 모양 (순서는 서버가 준 그대로 = 들어온 순서)
+      r.members.map((m) => {
+        const isMe = m.memberId === myId; // 이 사람이 나인가
+        const host = m.togetherRole === 'host'; // 모임장인가
+        const time = m.createdDatetime?.slice(11, 16); // "2026-11-29T10:25:13" → "10:25"
+        const role = host ? (isMe ? '모임장 · 나' : '모임장') : isMe ? '나' : ''; // 역할 글자 (일반 참여자는 비움)
+        return {
+          key: String(m.id), // 참여 기록 번호 → 겹치지 않는 이름표
+          nickname: isMe ? me : m.memberAlias, // 나는 프로필 설정을 따름 (닉네임 비공개면 '여행자')
+          label: [role, time ? `${time} 참여` : ''].filter(Boolean).join(' · ') || '참여자', // 빈 것은 빼고 " · " 로 이음
+          me: isMe,
+          host,
+        };
+      }),
+    );
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const v = text.trim();
@@ -115,20 +167,42 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
         </span>
       </section>
 
-      <button
-        type="button"
-        role="switch"
-        aria-checked={autosave}
-        className="save-toggle"
-        onClick={() => {
-          world.updateProfile({ privacy: { ...world.profile.privacy, autosave: !autosave } });
-          showToast(autosave ? '수첩 자동 저장을 껐어요. 수첩에서 이 대화가 보이지 않아요.' : '대화를 수첩에 저장해요.');
-        }}
-      >
-        <img src={bookOpen} alt="" width={20} height={20} />
-        <span>{autosave ? '대화는 수첩에 저장돼요' : '수첩 저장이 꺼져 있어요'}</span>
-        {autosave && <img src={check} alt="" width={17} height={17} />}
-      </button>
+      {/* "대화는 수첩에 저장돼요" 스위치 → 참여자 명단 (수첩 자동 저장은 설정 화면에 그대로 있음) */}
+      <section className={`roster ${peopleOpen ? 'is-open' : ''}`}>
+        <button type="button" className="roster-toggle" aria-expanded={peopleOpen} aria-controls="roster-list" onClick={() => void togglePeople()}>
+          <img src={usersGroup} alt="" width={20} height={20} /> {/* 사람 아이콘 (책 아이콘 자리) */}
+          <span>모임 참여자들 볼 수 있어요</span>
+          <small>{world.memberCount(g)}명</small> {/* 지금 인원 → 펴기 전에도 몇 명인지 보임 */}
+          <img className="roster-chevron" src={chevronUp} alt="" width={16} height={16} /> {/* 접힘 ⌄ / 펼침 ⌃ (CSS 로 돌림) */}
+        </button>
+        {peopleOpen && !roster && <p className="roster-note">명단을 불러오는 중…</p>} {/* 서버 답을 기다리는 동안 */}
+        {peopleOpen && roster && ( // 받았으면 명단
+          <ol id="roster-list" className="roster-grid" aria-label="참여자 명단 · 들어온 순서"> {/* CSS grid 로 두 칸씩: O O / O O */}
+            {roster.map((p) => {
+              const inner = ( // 칸 안의 모양 (동그라미 + 닉네임 + 작은 글씨)
+                <>
+                  <Avatar nickname={p.nickname} size={32} solid={p.host} /> {/* 모임장은 진한 동그라미 */}
+                  <span>
+                    <strong>{p.nickname}</strong>
+                    <small>{p.label}</small>
+                  </span>
+                </>
+              );
+              return (
+                <li key={p.key}>
+                  {p.me ? ( // 나는 그냥 칸
+                    <div className="roster-person">{inner}</div>
+                  ) : ( // 다른 사람은 버튼 → 누르면 프로필 (말풍선 이름을 누를 때와 같은 이동)
+                    <button type="button" className="roster-person" onClick={() => push({ name: 'member', nickname: p.nickname, gatheringId: g.id })} aria-label={`${p.nickname} 프로필 보기`}>
+                      {inner}
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </section>
 
       <p className="chat-date">{longDate(g.date)} · 현지 시간</p>
 
@@ -196,11 +270,11 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
           confirmLabel="나가기"
           danger
           onCancel={() => setLeaving(false)}
-          onConfirm={async () => { // //수정 async: 서버 답을 기다렸다가 나감
+          onConfirm={async () => { // async: 서버 답을 기다렸다가 나감
             setLeaving(false);
-            if (g.serverId) { // //추가 서버 모임이면 서버에서도 나가기 → DELETE /api/together/{번호}/join (인원 -1)
+            if (g.serverId) { // 서버 모임이면 서버에서도 나가기 → DELETE /api/together/{번호}/join (인원 -1)
               const r = await leaveTogether(g.serverId);
-              if (!r.ok) { // //추가 실패(모임장 · 서버 꺼짐 등)면 나가지 않고 이유만 보여 줌
+              if (!r.ok) { // 실패(모임장 · 서버 꺼짐 등)면 나가지 않고 이유만 보여 줌
                 showToast(r.message ?? '모임에서 나가지 못했어요.', 'error');
                 return;
               }

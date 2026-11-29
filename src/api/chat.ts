@@ -1,4 +1,4 @@
-// // [채팅] //추가 (새 파일) 모임 대화 서버 호출 — GatheringChat.tsx 가 씀 → 백엔드 ChatApiController 와 연결
+// // [채팅] 모임 대화 서버 호출 — GatheringChat.tsx 가 씀 → 백엔드 ChatApiController 와 연결
 // import ajax from '../utils/ajax'; // 토큰(출입증)을 붙여 /api 로 보내는 axios → 서버가 "누가 보냈는지" 앎
 // import { errorReason } from './error'; // 실패 답에서 { reason, message } 꺼내기 → 화면 안내 문구
 // import type { ChatMessage } from '../lib/worldStore'; // 화면 대화 한 줄 모양 → Bubble 이 그대로 그림

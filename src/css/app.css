@@ -2717,7 +2717,7 @@ button.chip {
   color: var(--brand-600);
 }
 
-/* //추가 모임 만들기 "지도" 줄: 왼쪽 "지도"(모이는 위치와 같은 글자) · 오른쪽 "장소 선택 ›" → 누르면 화면 가득 지도 */
+/* 모임 만들기 "지도" 줄: 왼쪽 "지도"(모이는 위치와 같은 글자) · 오른쪽 "장소 선택 ›" → 누르면 화면 가득 지도 */
 .place-row {
   display: flex;
   align-items: center;
@@ -2732,7 +2732,7 @@ button.chip {
   cursor: pointer;
 }
 
-.place-row-value { /* //추가 고른 장소명 또는 "장소 선택" */
+.place-row-value { /* 고른 장소명 또는 "장소 선택" */
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -2742,7 +2742,7 @@ button.chip {
   color: var(--brand-600);
 }
 
-/* //추가 화면 가득 지도 (GatheringPlacePicker) : 휴대폰에서는 화면 전체, PC 에서는 앱 폭(402px) 가운데 */
+/* 화면 가득 지도 (GatheringPlacePicker) : 휴대폰에서는 화면 전체, PC 에서는 앱 폭(402px) 가운데 */
 .place-full {
   position: fixed;
   inset: 0;
@@ -2827,7 +2827,7 @@ button.chip {
   gap: 10px;
 }
 
-/* //추가 보기 전용 지도 (GatheringPlaceViewer): 장소명 · 주소 · 안내 */
+/* 보기 전용 지도 (GatheringPlaceViewer): 장소명 · 주소 · 안내 */
 .place-view-info {
   display: flex;
   flex-direction: column;
@@ -4359,6 +4359,102 @@ button.rail-card:hover {
 .save-toggle[aria-checked='false'] {
   background: var(--note-gray);
   color: var(--slate-500);
+}
+
+/* 대화방 "모임 참여자들 볼 수 있어요" 줄 + 펼치면 나오는 2칸 명단 */
+.roster {
+  display: flex;
+  flex-direction: column; /* 줄 아래에 명단이 세로로 붙음 */
+  border-radius: 14px;
+  background: var(--sky-150); /* 원래 "대화는 수첩에 저장돼요" 줄과 같은 하늘색 */
+}
+
+.roster-toggle { /* 누르는 줄 = 원래 수첩 줄과 같은 크기 · 글씨 */
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 0;
+  background: transparent; /* 배경은 바깥 .roster 가 칠함 */
+  text-align: left;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--brand-600);
+}
+
+.roster-toggle span {
+  flex: 1; /* 문구가 남는 폭을 차지 → "3명 ⌄" 가 오른쪽 끝으로 */
+}
+
+.roster-toggle small {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--brand-700);
+}
+
+.roster-chevron {
+  transition: transform 0.15s; /* 화살표가 부드럽게 돎 */
+  transform: rotate(180deg); /* 접힘 = 아래 화살표 */
+}
+
+.roster.is-open .roster-chevron {
+  transform: none; /* 펼침 = 위 화살표 */
+}
+
+.roster-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr; /* ★ 한 줄에 두 명씩: O O / O O */
+  gap: 8px;
+  padding: 0 12px 12px;
+  list-style: none; /* ol 의 1. 2. 숫자는 숨김 (순서는 자리로 보임) */
+}
+
+.roster-grid li {
+  min-width: 0; /* 닉네임이 길어도 칸이 옆으로 늘어나지 않게 */
+}
+
+.roster-person { /* 한 사람 칸 (흰 카드) */
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: #ffffff;
+  text-align: left;
+  color: var(--brand-700);
+}
+
+.roster-person:focus-visible {
+  outline: 2px solid var(--brand-700); /* 키보드로 고를 때 테두리 */
+  outline-offset: 2px;
+}
+
+.roster-person span {
+  min-width: 0;
+  display: flex;
+  flex-direction: column; /* 닉네임 위, 작은 글씨 아래 */
+  line-height: 1.35;
+}
+
+.roster-person strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis; /* 긴 닉네임은 … 으로 */
+  font-size: 12px;
+}
+
+.roster-person small {
+  font-size: 10px;
+  color: var(--brand-600);
+}
+
+.roster-note { /* "명단을 불러오는 중…" */
+  padding: 0 14px 12px;
+  font-size: 11px;
+  color: var(--brand-600);
 }
 
 .chat-date {

@@ -1,5 +1,5 @@
 /**
- * //추가 (새 파일) 모임(together) 서버 API 호출 모음
+ * // 모임(together) 서버 API 호출 모음
  *
  * 비유: 이 파일은 "주문서 창구"예요.
  *  - 화면(손님)이 "이 모임에 참여할래요" 라고 하면, 이 파일이 주문서를 써서 주방(Spring Boot 서버)에 넘겨요.
@@ -12,8 +12,8 @@
  *  - fetchTogether   모임 한 개    GET    /api/together/{id}
  *  - joinTogether    모임 참여     POST   /api/together/{id}/join   (인원 +1)
  *  - leaveTogether   모임 나가기   DELETE /api/together/{id}/join   (인원 -1)
- *  - changeTogetherStatus 모집 마감 · 다시 모집 · 끝내기  PATCH /api/together/{id}/status   //추가
- *  - uploadTogetherPhotos 모임 사진 올리기               POST  /api/together/{id}/photos   //추가
+ *  - changeTogetherStatus 모집 마감 · 다시 모집 · 끝내기  PATCH /api/together/{id}/status
+ *  - uploadTogetherPhotos 모임 사진 올리기               POST  /api/together/{id}/photos
  *  - toGathering     서버 모양 → 화면 모양 바꾸기 (번역기)
  *
  * ⚠️ 값은 전부 소문자예요 (meal, spot, near, other, open, close, ended, host, member).
@@ -60,17 +60,17 @@ export interface ServerTogether {
   togetherEndDate: string;        // 끝 시각
   togetherStatus: TogetherStatus;
   // 아래 세 개는 백엔드에 아직 없을 수 있어서 ? (없어도 됨) 로 표시했어요.
-  //  백엔드 수정안(모임방_수정안.md 4번)을 반영하면 채워져서 와요.
-  // //수정 togetherPlace → placeName
+  //  목록 · 상세 응답에 따라 오는 칸이 달라요.
+  // togetherPlace → placeName
   //  백엔드 TogetherDTO 필드 이름(placeName) · DB 컬럼(tbl_get_together.place_name) 과 맞췄어요.
   //  비유: 택배 송장의 칸 이름이 보내는 쪽과 받는 쪽에서 같아야 물건이 제 칸에 들어가요.
   //       이름이 다르면 받는 쪽(서버)은 그 값을 "모르는 칸"으로 보고 버려요 → DB 에는 null 로 들어가요.
   placeName?: string | null;      // 장소 이름 (글자). 사람들이 보고 모일 곳이라 서버 · DB 에서 비우기 금지 예정
   memberCount?: number;           // 지금 인원 (모임장 포함)
   memberId?: number | null;       // 모임장 회원 번호
-  coverFileId?: number | null;    // //추가 대표 사진 번호 → 목록 카드 사진 (백엔드 TogetherDTO.coverFileId 와 같은 이름)
-  joined?: boolean;               // //추가 내가 참여 중인지 → 목록 카드 "참여 중" 표시 · "참여한 모임만 보기" 필터에 사용
-  photoIds?: number[];            // //추가 사진 번호 전부 (상세에서만 옴) → 상세 화면 사진 줄에 사용
+  coverFileId?: number | null;    // 대표 사진 번호 → 목록 카드 사진 (백엔드 TogetherDTO.coverFileId 와 같은 이름)
+  joined?: boolean;               // 내가 참여 중인지 → 목록 카드 "참여 중" 표시 · "참여한 모임만 보기" 필터에 사용
+  photoIds?: number[];            // 사진 번호 전부 (상세에서만 옴) → 상세 화면 사진 줄에 사용
 }
 
 /** 서버가 보내 주는 참여자 한 명 (백엔드 TogetherMemberDTO). 본명은 없고 닉네임(memberAlias)만 있어요 */
@@ -80,6 +80,7 @@ export interface ServerTogetherMember {
   memberId: number;      // 누구인지 (회원 번호)
   togetherRole: TogetherRole;
   memberAlias: string;   // 닉네임
+  createdDatetime?: string; // 들어온 시각 "2026-11-29T10:25:13" → 대화방 참여자 명단의 "10:25 참여" (백엔드 TogetherMemberDTO 에 이미 있는 칸)
 }
 
 /** 모임 만들기(POST /api/together/write)에 보내는 값. 키 이름이 TogetherDTO 필드 이름과 같아야 값이 들어가요 */
@@ -89,11 +90,11 @@ export interface CreateTogetherRequest {
   togetherPurpose: TogetherPurpose;
   togetherArea: TogetherArea;
   togetherMaxMember: number;
-  placeId?: number | null; // [지도] //수정 주석 해제 : 지도에서 고른 장소 번호(POST /api/places 로 받음) → tbl_get_together.place_id → 참여자가 지도로 확인
-  // //수정 togetherPlace → placeName (백엔드 TogetherDTO 의 placeName 칸으로 들어가요)
+  placeId?: number | null; // [지도] 주석 해제 : 지도에서 고른 장소 번호(POST /api/places 로 받음) → tbl_get_together.place_id → 참여자가 지도로 확인
+  // togetherPlace → placeName (백엔드 TogetherDTO 의 placeName 칸으로 들어가요)
   placeName: string;
-  togetherStartDate: string;      // //추가 모이는 시작 시각 "2026-12-01T19:00:00" → DB together_start_date (전에는 서버가 now() 로 고정)
-  togetherEndDate: string;        // //추가 끝나는 시각 → DB together_end_date · 이 시간이 지나면 스케줄러가 '끝난 모임' 으로 바꿈
+  togetherStartDate: string;      // 모이는 시작 시각 "2026-12-01T19:00:00" → DB together_start_date (전에는 서버가 now() 로 고정)
+  togetherEndDate: string;        // 끝나는 시각 → DB together_end_date · 이 시간이 지나면 스케줄러가 '끝난 모임' 으로 바꿈
 }
 
 /** 실패했을 때 돌려주는 모양. reason 으로 상황을 나누고, message 는 화면에 그대로 보여 줄 문구 */
@@ -179,22 +180,22 @@ export async function leaveTogether(id: number): Promise<{ ok: true; memberCount
   }
 }
 
-export const photoUrl = (fileId: number) => `/api/files/${fileId}`; // //추가 사진 번호 → 사진 주소. FileController 가 로그인 없이 보여 줌 → <img src> 에 그대로
+export const photoUrl = (fileId: number) => `/api/files/${fileId}`; // 사진 번호 → 사진 주소. FileController 가 로그인 없이 보여 줌 → <img src> 에 그대로
 
-export async function changeTogetherStatus(id: number, togetherStatus: TogetherStatus): Promise<{ ok: true } | Fail> { // //추가 모집 마감 · 다시 모집 · 끝내기 (모임장만) → 상세 화면 모임장 버튼. 실패 reason: not_host · ended
+export async function changeTogetherStatus(id: number, togetherStatus: TogetherStatus): Promise<{ ok: true } | Fail> { // 모집 마감 · 다시 모집 · 끝내기 (모임장만) → 상세 화면 모임장 버튼. 실패 reason: not_host · ended
   try {
-    await ajax.patch(`/together/${id}/status`, { togetherStatus }); // //추가 TogetherApiController.changeStatus 로 감 → DB together_status 변경
+    await ajax.patch(`/together/${id}/status`, { togetherStatus }); // TogetherApiController.changeStatus 로 감 → DB together_status 변경
     return { ok: true };
   } catch (error) {
     return fail(error);
   }
 }
 
-export async function uploadTogetherPhotos(id: number, photos: Blob[]): Promise<{ ok: true; photoIds: number[] } | Fail> { // //추가 사진 올리기 (모임장만, 10장까지) → 모임 만들기 직후 GatheringCreate 가 부름
-  const form = new FormData(); // //추가 파일을 담아 보내는 봉투 (JSON 이 아니라 multipart)
-  photos.forEach((p, i) => form.append('files', p, `photo-${i + 1}.jpg`)); // //추가 사진을 한 장씩 같은 이름(files)으로 넣음 → 서버에서 List 로 받음
+export async function uploadTogetherPhotos(id: number, photos: Blob[]): Promise<{ ok: true; photoIds: number[] } | Fail> { // 사진 올리기 (모임장만, 10장까지) → 모임 만들기 직후 GatheringCreate 가 부름
+  const form = new FormData(); // 파일을 담아 보내는 봉투 (JSON 이 아니라 multipart)
+  photos.forEach((p, i) => form.append('files', p, `photo-${i + 1}.jpg`)); // 사진을 한 장씩 같은 이름(files)으로 넣음 → 서버에서 List 로 받음
   try {
-    const { data } = await ajax.post(`/together/${id}/photos`, form); // //추가 FormData 를 넣으면 axios 가 multipart 로 보내 줌
+    const { data } = await ajax.post(`/together/${id}/photos`, form); // FormData 를 넣으면 axios 가 multipart 로 보내 줌
     return { ok: true, photoIds: (data as { photoIds: number[] }).photoIds };
   } catch (error) {
     return fail(error);
@@ -224,7 +225,7 @@ export function toGathering(t: ServerTogether, myId: number | null, members: Ser
   //  slice(11, 16) → "09:00"      (시:분)
   const start = t.togetherStartDate?.slice(11, 16) ?? '';
   const end = t.togetherEndDate?.slice(11, 16) ?? '';
-  // //수정 t.togetherPlace → t.placeName
+  // t.togetherPlace → t.placeName
   //  || : 앞의 값이 비어 있으면(null · undefined · '') 뒤의 값을 써요 → 서버가 장소를 안 보내도 화면이 깨지지 않게
   const place = t.placeName || '장소 미정';
 
@@ -255,12 +256,12 @@ export function toGathering(t: ServerTogether, myId: number | null, members: Ser
     start,
     end,
     place,
-    placeId: t.placeId, // [지도] //수정 주석 해제 : 모임장이 정한 장소 번호 → 상세 화면 "지도로 확인해보아요"
+    placeId: t.placeId, // [지도] 주석 해제 : 모임장이 정한 장소 번호 → 상세 화면 "지도로 확인해보아요"
     placeDetail: '직접 입력한 장소',
     meetNote: `${start} ${place}에서 만나요.`,
     maxPeople: t.togetherMaxMember,
-    photo: t.coverFileId ? photoUrl(t.coverFileId) : undefined, // //추가 대표 사진 → 카드 · 상세 맨 위 큰 사진 (gatheringPhoto 가 그대로 씀)
-    photos: t.photoIds?.map(photoUrl), // //추가 사진 전부 → 상세 화면 사진 줄
+    photo: t.coverFileId ? photoUrl(t.coverFileId) : undefined, // 대표 사진 → 카드 · 상세 맨 위 큰 사진 (gatheringPhoto 가 그대로 씀)
+    photos: t.photoIds?.map(photoUrl), // 사진 전부 → 상세 화면 사진 줄
     members: others,
     mine: myId !== null && hostId === myId,
     // 지도 위 핀 위치(0~100%). 아직 좌표가 없어서 모임 번호로 계산해 고르게 흩어 놓아요
