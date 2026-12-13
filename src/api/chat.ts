@@ -60,6 +60,7 @@ export function toChatMessage(m: ServerChatMessage, myId: number | null): ChatMe
   return {
     id: String(m.id), // 화면 id 는 글자라서 숫자를 글자로
     author: m.messageType === 'NOTICE' ? '__notice' : m.senderId === myId ? '__me' : m.senderAlias, // 안내 · 나 · 다른 사람 구분 → Bubble 모양이 달라짐
+    memberId: m.senderId, // //추가 보낸 사람 회원 번호 → 이름을 누르면 GET /api/profile/{번호} 로 진짜 프로필
     role: m.senderRole === 'host' ? '모임장' : undefined, // 모임장이면 이름 옆 "· 모임장"
     text: m.message, // 내용
     time: chatTime(m), // //수정 글자 자르기(slice) → chatTime: 시간대를 지정해서 "19:05" 만들기

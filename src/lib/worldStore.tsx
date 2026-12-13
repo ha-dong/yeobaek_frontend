@@ -36,6 +36,7 @@ export interface Profile {
 export type GatheringKind = 'dining' | 'sightseeing';
 
 export interface Member {
+  memberId?: number; // //추가 회원 번호 (서버 모임만). 프로필 화면은 닉네임이 아니라 이 번호로 찾아요 → 닉네임을 바꿔도 같은 사람
   nickname: string;
   role?: string; // '모임장' 등
   icon?: 'sun' | 'camera' | 'cloud' | 'footprints' | 'heart';
@@ -58,6 +59,7 @@ export interface Gathering {
   meetNote: string;
   extraNote?: string;
   maxPeople: number;
+  tastes?: string[]; // //추가 모임 여행 취향 (서버 모임만, 최대 5개) → 상세 화면 "모임의 취향을 확인해보아요"
   members: Member[];
   myJoinedAt?: string; // //추가 내가 들어온 시간 (서버 모임만). members 에는 내가 빠져 있어서 따로 둠
   photo?: string; // 'sushi' | 'asakusa' | data URL
@@ -89,6 +91,7 @@ export interface Gathering {
 export interface ChatMessage {
   id: string;
   author: string; // 닉네임, 나는 '__me'
+  memberId?: number; // //추가 보낸 사람 회원 번호 (서버 대화만) → 이름을 누르면 이 번호로 프로필을 열어요
   role?: string;
   text: string;
   time: string; // HH:MM

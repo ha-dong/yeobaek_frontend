@@ -1,5 +1,6 @@
 import { PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  fetchTogethers,
   fetchTogethersInBounds,
   fetchTogethersWithoutPlace,
   SERVER_PREFIX,
@@ -8,7 +9,6 @@ import {
 } from '../api/together';
 import { ScreenShell } from '../components/ScreenShell';
 import { BellButton, BottomNav, BottomSheet } from '../components/TripParts';
-import { Switch } from '../components/WorldParts';
 import { clover, flag, locate, mapPin22, sliders, sparkles } from '../components/icons';
 import { useAppState } from '../lib/appState';
 import { formatMDW } from '../lib/dates';
@@ -16,6 +16,7 @@ import { Route, useNav } from '../lib/navigation';
 import { getSessionUser } from '../lib/session';
 import { tripDates, useTrips } from '../lib/tripStore';
 import { Gathering, useWorld } from '../lib/worldStore';
+import { matchesTastes, TASTES } from '../lib/tastes'; // //추가 취향 검색 (모임 만들기와 같은 취향 목록)
 import {
   cityOf,
   DEFAULT_CENTER,
@@ -46,8 +47,9 @@ const IDLE_DEBOUNCE_MS = 300;
 const MAX_SPAN_DEG = 10;
 /** 지도 중심이 이만큼(m) 넘게 움직였을 때만 지역 이름을 다시 찾는다 */
 const AREA_REFRESH_M = 2_000;
-/** 마커 이름표 색 (식사 · 관광지) */
-const KIND_COLOR = { dining: '#d9632b', sightseeing: '#244790' } as const;
+/** //수정 마커 색: 종류(식사 · 관광지) → 참여 여부. 내가 들어간 모임 = 주황, 아직 안 들어간 모임 = 노랑 */
+const JOINED_COLOR = '#d9632b';
+const OPEN_COLOR = '#f5b800';
 const ME_COLOR = '#16a34a';
 
 type LoadState = 'idle' | 'loading' | 'error' | 'too-wide';
@@ -101,7 +103,11 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
   const [filter, setFilter] = useState<Filter>('all');
   const [selected, setSelected] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
-  const [joinedOnly, setJoinedOnly] = useState(false);
+  // //수정 "참여한 모임만 보기" 스위치 → 취향 검색 (참여 중인 모임은 목록 위에 따로 고정돼 있어서 필요 없어짐)
+  //  //수정 고른 취향 중 하나라도 겹치는 모임이 아래 목록 · 지도에 보임 (전에는 2개 이상)
+  const [tasteFilter, setTasteFilter] = useState<string[]>([]);
+  const toggleTasteFilter = (t: string) =>
+    setTasteFilter((prev) => (prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]));
   // 지도 위에 얹힌 모임 목록: 닫힘(손잡이만) → 일부(카드 한두 개) → 펼침(목록 위주). 처음엔 지도만 보이게 닫힘
   const [panel, setPanel] = useState<PanelState>('closed');
   const expanded = panel === 'expanded';
@@ -119,6 +125,7 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
   // 모임
   const [inView, setInView] = useState<Gathering[]>([]);
   const [noPlaceRaw, setNoPlaceRaw] = useState<ServerTogether[]>([]);
+  const [joinedRaw, setJoinedRaw] = useState<ServerTogether[]>([]); // //추가 내가 참여 중인 모임 (지도 영역과 상관없이 목록 위에 고정)
   const [load, setLoad] = useState<LoadState>('idle');
   const ticket = useRef(0);
   const myId = useMemo(() => getSessionUser()?.id ?? null, []);
@@ -147,11 +154,14 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
   // 2. 받은 모임을 저장소에도 넣는다 (상세 · 대화 화면이 같은 모임을 찾을 수 있게, 참여 중 표시도 서버 값으로)
   const lastMapList = useRef<ServerTogether[]>([]);
   const noPlaceRef = useRef<ServerTogether[]>([]);
+  const joinedRef = useRef<ServerTogether[]>([]); // //추가 참여 중인 모임 (지도를 옮겨도 저장소에서 빠지지 않게)
   const store = useCallback(
     (mapList: ServerTogether[]) => {
       lastMapList.current = mapList;
       setInView(mapList.map((t) => toGathering(t, myId)));
-      const all = [...mapList, ...noPlaceRef.current];
+      // //수정 참여 중인 모임도 같이 넣음. 같은 모임이 겹치면 한 번만 (지도 목록 쪽이 좌표가 있어서 먼저)
+      const seen = new Set<number>();
+      const all = [...mapList, ...noPlaceRef.current, ...joinedRef.current].filter((t) => !seen.has(t.id) && !!seen.add(t.id));
       putServerGatherings(
         all.map((t) => toGathering(t, myId)),
         all.filter((t) => t.joined).map((t) => `${SERVER_PREFIX}${t.id}`),
@@ -168,6 +178,20 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
       if (!r.ok) return;
       noPlaceRef.current = r.list;
       setNoPlaceRaw(r.list);
+      storeRef.current(lastMapList.current);
+    });
+  }, []);
+
+  // //추가 3-1. 참여 중인 모임 (지도와 상관없이 한 번) → 목록 맨 위 '참여 중인 모임' 에 고정
+  //  지금은 백엔드를 바꾸지 않으려고 전체 목록(GET /api/together, 모임마다 joined 표시가 옴)에서 내가 참여한 것만 고른다.
+  //  모임이 아주 많아지면 백엔드에 '내가 참여한 모임만' 주는 주소를 만들어 이 한 줄만 바꾸면 된다.
+  useEffect(() => {
+    fetchTogethers().then((r) => {
+      if (!r.ok) return;
+      const now = Date.now();
+      const mine = r.list.filter((t) => t.joined && t.togetherStatus !== 'ended' && !(Date.parse(t.togetherEndDate) < now)); // 끝난 모임 · 끝 시간이 지난 모임 제외
+      joinedRef.current = mine;
+      setJoinedRaw(mine);
       storeRef.current(lastMapList.current);
     });
   }, []);
@@ -256,13 +280,23 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
   };
 
   // 필터 · 마커는 목록이 바뀔 때만 다시 만든다 (지도 마커를 매번 새로 그리지 않게)
+  // //추가 참여 중인 모임: 위에 고정. 좌표는 지도 목록에 같은 모임이 있으면 거기서 가져온다 (전체 목록에는 좌표가 없음)
+  const joinedList = useMemo(() => {
+    const at = new Map(inView.filter((g) => g.position).map((g) => [g.id, g.position!]));
+    return joinedRaw
+      .map((t) => toGathering(t, myId))
+      .map((g) => (g.position ? g : { ...g, position: at.get(g.id) }))
+      .filter((g) => isJoined(g.id) && (filter === 'all' || g.kind === filter));
+  }, [joinedRaw, inView, myId, filter, isJoined]);
+  // //수정 아래(스크롤) 목록에서는 참여 중인 모임을 뺀다 → 위 · 아래에 같은 모임이 두 번 나오지 않게
+  //  //수정 '참여한 모임만 보기' → 취향 검색: 고른 취향 중 하나라도 겹치는 모임만 (참여 중인 모임은 그대로 위에 고정)
   const list = useMemo(
-    () => inView.filter((g) => (filter === 'all' || g.kind === filter) && (!joinedOnly || isJoined(g.id))),
-    [inView, filter, joinedOnly, isJoined],
+    () => inView.filter((g) => (filter === 'all' || g.kind === filter) && !isJoined(g.id) && matchesTastes(g.tastes, tasteFilter)),
+    [inView, filter, tasteFilter, isJoined],
   );
   const placeless = useMemo(
-    () => noPlace.filter((g) => (filter === 'all' || g.kind === filter) && (!joinedOnly || isJoined(g.id))),
-    [noPlace, filter, joinedOnly, isJoined],
+    () => noPlace.filter((g) => (filter === 'all' || g.kind === filter) && !isJoined(g.id) && matchesTastes(g.tastes, tasteFilter)),
+    [noPlace, filter, tasteFilter, isJoined],
   );
 
   const open = (g: Gathering) => push({ name: 'gathering', id: g.id });
@@ -276,24 +310,24 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
     }, PANEL_MOTION_MS);
   }, []);
 
-  const markers = useMemo<MapMarker[]>(
-    () => [
-      ...list
-        .filter((g) => g.position)
-        .map((g) => ({
-          id: g.id,
-          position: g.position!,
-          text: `${g.title.length > 10 ? `${g.title.slice(0, 10)}…` : g.title} · ${memberCount(g)}/${g.maxPeople}`,
-          title: `${KIND_LABEL[g.kind]} 모임 · ${g.title}`,
-          color: KIND_COLOR[g.kind],
-          selected: selected === g.id,
-          dimmed: g.status === 'close',
-          onClick: () => select(g.id),
-        })),
+  // //수정 참여 중인 모임(주황) + 지도의 다른 모임(노랑). 두 목록은 겹치지 않아서 마커도 한 번씩만
+  const markers = useMemo<MapMarker[]>(() => {
+    const toMarker = (g: Gathering, joined: boolean): MapMarker => ({
+      id: g.id,
+      position: g.position!,
+      text: `${g.title.length > 10 ? `${g.title.slice(0, 10)}…` : g.title} · ${memberCount(g)}/${g.maxPeople}`,
+      title: `${KIND_LABEL[g.kind]} 모임${joined ? ' · 참여 중' : ''} · ${g.title}`,
+      color: joined ? JOINED_COLOR : OPEN_COLOR,
+      selected: selected === g.id,
+      dimmed: g.status === 'close',
+      onClick: () => select(g.id),
+    });
+    return [
+      ...joinedList.filter((g) => g.position).map((g) => toMarker(g, true)),
+      ...list.filter((g) => g.position).map((g) => toMarker(g, false)),
       ...(me ? [{ id: 'me', position: me, title: '내 위치', color: ME_COLOR }] : []),
-    ],
-    [list, me, selected, memberCount, select],
-  );
+    ];
+  }, [joinedList, list, me, selected, memberCount, select]);
 
   // 손잡이: 위로 밀면 한 단계 올리고, 아래로 밀면 한 단계 내린다. 그냥 누르면 닫힘 ↔ 일부, 펼침 → 일부
   const onGripDown = (e: PointerEvent<HTMLButtonElement>) => {
@@ -342,8 +376,15 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
           <img src={mapPin22} alt="" width={18} height={18} />
           <strong>{area ? `${area} · 지도에 보이는 모임` : '지도에 보이는 모임'}</strong>
         </span>
-        <button type="button" className="icon-button" onClick={() => setSheet(true)} aria-label="모임 필터 설정">
+        {/* //수정 필터 버튼 → 취향 검색. 취향을 고른 동안에는 고른 개수를 작은 숫자로 표시 */}
+        <button
+          type="button"
+          className="icon-button taste-filter-button"
+          onClick={() => setSheet(true)}
+          aria-label={tasteFilter.length ? `취향 검색 · ${tasteFilter.length}개 고름` : '취향 검색'}
+        >
           <img src={sliders} alt="" width={20} height={20} />
+          {tasteFilter.length > 0 && <span className="taste-filter-badge" aria-hidden="true">{tasteFilter.length}</span>}
         </button>
       </div>
 
@@ -433,18 +474,44 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
           >
             <span className="panel-grip" aria-hidden="true" />
             <span className="panel-count">
-              지도의 모임 {list.length}개 · 장소 미정 {placeless.length}개 · {expanded ? '아래로 내려 지도 보기' : '위로 올려 목록 보기'}
+              참여 중 {joinedList.length}개 · 지도의 모임 {list.length}개 · 장소 미정 {placeless.length}개 ·{' '}
+              {expanded ? '아래로 내려 지도 보기' : '위로 올려 목록 보기'}
             </span>
           </button>
+          {/* //추가 참여 중인 모임: 목록 맨 위에 고정 (아래 목록과 따로 스크롤되지 않음). 많으면 카드 2개 높이까지만 쓰고 그 안에서만 스크롤 */}
+          <div className="conn-joined">
+            <h3 className="conn-group-title">참여 중인 모임</h3>
+            {joinedList.length === 0 ? (
+              <p className="conn-group-note">아직 참여 중인 모임이 없어요.</p>
+            ) : (
+              <div className="conn-joined-list" tabIndex={0} aria-label={`참여 중인 모임 ${joinedList.length}개`}>
+                {joinedList.map((g) => (
+                  <GatheringCard
+                    key={g.id}
+                    g={g}
+                    count={memberCount(g)}
+                    joined
+                    active={selected === g.id}
+                    tripDay={tripDay(g)}
+                    onOpen={() => open(g)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
           <div
             className="gathering-scroll"
             tabIndex={0}
             aria-label={`지도의 모임 ${list.length}개, 장소 미정 모임 ${placeless.length}개 · 세로로 스크롤`}
           >
-            <h3 className="conn-group-title">지도에 보이는 모임</h3>
+            <h3 className="conn-group-title">지도에서 보이는 모임</h3>
             {list.length === 0 && (
               <p className="empty-day">
-                {load === 'too-wide' ? '지도를 확대하면 모임이 보여요.' : '이 지역에는 조건에 맞는 모임이 없어요. 지도를 옮겨 보세요.'}
+                {tasteFilter.length > 0 && load !== 'too-wide'
+                  ? '고른 취향과 맞는 모임이 이 지역에는 없어요. 취향을 바꾸거나 지도를 옮겨 보세요.' // //수정 취향 검색 결과가 없을 때
+                  : load === 'too-wide'
+                    ? '지도를 확대하면 모임이 보여요.'
+                    : '이 지역에는 조건에 맞는 모임이 없어요. 지도를 옮겨 보세요.'}
               </p>
             )}
             {list.map((g) => (
@@ -484,9 +551,34 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
       {assistantOpen && <Chatbot onClose={() => setAssistant(false)} />}
 
       {sheet && (
-        <BottomSheet title="모임 보기 설정" onClose={() => setSheet(false)}>
-          <Switch label="참여한 모임만 보기" checked={joinedOnly} onChange={setJoinedOnly} />
-          <p className="sheet-note">지도를 옮기거나 확대하면 그 지역의 모임을 다시 찾아요.</p>
+        // //수정 "모임 보기 설정 · 참여한 모임만 보기" → 취향 검색 (모임 만들기의 취향 고르기와 같은 칸 모양)
+        <BottomSheet title="취향으로 모임 찾기" onClose={() => setSheet(false)}>
+          <div className="taste-filter-head">
+            <span className="taste-filter-count">
+              고른 취향 <b>{tasteFilter.length}</b>개
+            </span>
+            {tasteFilter.length > 0 && (
+              <button type="button" className="link-button" onClick={() => setTasteFilter([])}>
+                모두 지우기
+              </button>
+            )}
+          </div>
+          <div className="purpose-chips taste-filter-chips" role="group" aria-label="찾을 여행 취향">
+            {TASTES.map((t) => {
+              const on = tasteFilter.includes(t);
+              return (
+                <button key={t} type="button" aria-pressed={on} className={`purpose-chip ${on ? 'is-on' : ''}`} onClick={() => toggleTasteFilter(t)}>
+                  {t}
+                </button>
+              );
+            })}
+          </div>
+          <p className="sheet-note">
+            {/* //수정 "2개 이상 겹치는 모임" → "하나라도 겹치는 모임" 안내 */}
+            {tasteFilter.length > 0
+              ? '고른 취향 중 하나라도 있는 모임이 보여요.'
+              : '취향을 고르면 그중 하나라도 있는 모임이 보여요. 참여 중인 모임은 그대로 위에 보여요.'}
+          </p>
         </BottomSheet>
       )}
     </ScreenShell>
