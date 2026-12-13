@@ -8,6 +8,7 @@ import { ProfileInfoLines, toVisibility } from '../components/ProfileInfo';
 import { Avatar } from '../components/WorldParts';
 import { bookOpen, chevronRight20, palette, pencil, settingsGear, shieldCheck, sliders, users } from '../components/icons';
 import { todayISO } from '../lib/dates';
+import { useAppState } from '../lib/appState';
 import { useNav } from '../lib/navigation';
 import { Trip, tripDates, tripTitle, useTrips } from '../lib/tripStore';
 import { useWorld } from '../lib/worldStore';
@@ -39,7 +40,9 @@ export function useNotebookStats() {
 /** Mobile 20 Profile · 나의 수첩 */
 export function MyProfile() {
   const { push, reset } = useNav();
-  const { trips } = useTrips();
+  const { trips, deleteTrip } = useTrips();
+  const { showToast } = useAppState();
+  const [deleting, setDeleting] = useState<Trip | null>(null);
   const { profile } = useWorld();
   // 프로필 탭을 열 때마다 서버에 저장된 값을 다시 받아 온다
   const { loading, error, reload } = useServerProfile();
@@ -153,6 +156,14 @@ export function MyProfile() {
               수첩 펼치기 · 저장된 대화 보기
               <img src={chevronRight20} alt="" width={20} height={20} />
             </button>
+            <button
+              type="button"
+              className="btn-small btn-small-ghost"
+              onClick={() => setDeleting(trip)}
+              aria-label={`${trip.destination?.city ?? '여행'} 삭제`}
+            >
+              삭제
+            </button>
           </article>
         );
       })}
@@ -199,6 +210,21 @@ export function MyProfile() {
           onCancel={() => setConfirmLogout(false)}
           onConfirm={() => {
             if (!loggingOut) void doLogout();
+          }}
+        />
+      )}
+
+      {deleting && (
+        <ConfirmDialog
+          title="여행을 삭제할까요?"
+          message={`${deleting.destination?.city ?? '이'} 여행과 작성한 일정이 모두 삭제돼요.`}
+          confirmLabel="삭제"
+          danger
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            deleteTrip(deleting.id);
+            setDeleting(null);
+            showToast('여행을 삭제했어요.');
           }}
         />
       )}

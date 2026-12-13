@@ -5,7 +5,9 @@ import { BellButton, BottomNav } from '../components/TripParts';
 import { chevronUp, mapWhite, pencil, sparkles, trainFront } from '../components/icons';
 import { formatMDW, formatShort, ISODate } from '../lib/dates';
 import { Route, useNav } from '../lib/navigation';
-import { activityPhoto, findPlace, toMinutes, fromMinutes } from '../lib/nearby';
+import { findPlace, toMinutes, fromMinutes } from '../lib/nearby';
+import { photoCredit, usePlacePhoto } from '../hooks/usePlacePhoto';
+import type { Activity } from '../lib/tripStore';
 import { sortActivities, tripDates, tripTitle, useTrips } from '../lib/tripStore';
 import { citiesOnTheWay } from '../map';
 import { DestinationThumb, timezoneLine, tripDateRange } from '../utils/tripFormat';
@@ -118,7 +120,9 @@ export function ScheduleDay({ route }: { route: Extract<Route, { name: 'dayPlan'
               time: a.time,
               title: a.source === 'ai' ? `${a.place} · AI 추천` : a.place,
               sub: a.memo,
-              photo: activityPhoto(a),
+              photoQuery: a.location
+                ? { googlePlaceId: a.location.provider === 'google' ? a.location.providerPlaceId : null, name: a.place, lat: a.location.lat, lng: a.location.lng }
+                : undefined,
               note: a.note,
               highlight: a.source === 'ai',
             }))}
@@ -161,17 +165,7 @@ export function ScheduleDay({ route }: { route: Extract<Route, { name: 'dayPlan'
           </div>
           {aiPicks.map((a) => {
             const p = findPlace(a.placeId);
-            return (
-              <div key={a.id} className="accepted-item">
-                {p?.photo && <img src={p.photo} alt="" width={48} height={48} />}
-                <div>
-                  <strong>{a.place}</strong>
-                  <span>
-                    {a.time}–{fromMinutes(toMinutes(a.time) + (p?.stay ?? 30))} · {a.memo}
-                  </span>
-                </div>
-              </div>
-            );
+            return <AcceptedItem key={a.id} a={a} stay={p?.stay ?? 30} />;
           })}
           <p className="accepted-note">
             좋아요로 추가됨{aiPicks[0] && findPlace(aiPicks[0].placeId) ? ` · 도보 예상 ${findPlace(aiPicks[0].placeId)?.walk}분 · 대중교통 예상 ${findPlace(aiPicks[0].placeId)?.transit}분` : ''}
@@ -187,3 +181,33 @@ export function ScheduleDay({ route }: { route: Extract<Route, { name: 'dayPlan'
   );
 }
 
+/** '추천받아 수락한 장소' 한 줄 — 실제 사진(구글)만 쓰고, 못 찾으면 썸네일 없이 보여 준다 */
+function AcceptedItem({ a, stay }: { a: Activity; stay: number }) {
+  const real = usePlacePhoto(
+    a.location
+      ? {
+          googlePlaceId: a.location.provider === 'google' ? a.location.providerPlaceId : null,
+          name: a.place,
+          lat: a.location.lat,
+          lng: a.location.lng,
+        }
+      : undefined,
+  );
+  const credit = photoCredit(real.photo);
+  return (
+    <div className="accepted-item" ref={real.ref}>
+      {real.photo ? (
+        <img src={real.photo.url} alt={a.place} width={48} height={48} loading="lazy" />
+      ) : (
+        real.loading && <span className="accepted-thumb-pending" aria-hidden="true" />
+      )}
+      <div>
+        <strong>{a.place}</strong>
+        <span>
+          {a.time}–{fromMinutes(toMinutes(a.time) + stay)} · {a.memo}
+        </span>
+        {credit && <span className="photo-credit">{credit}</span>}
+      </div>
+    </div>
+  );
+}

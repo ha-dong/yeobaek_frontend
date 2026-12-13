@@ -5,6 +5,7 @@
 import { ReactNode, useState } from 'react';
 import puppyAvatar from '../assets/avatar-puppy.png';
 import { locate } from './icons';
+import { photoCredit, usePlacePhoto, type PlacePhotoQuery } from '../hooks/usePlacePhoto';
 
 // ---------------------------------------------------------------------------
 // 아바타 (닉네임 첫 글자 · 예시 캐릭터 · 직접 올린 사진)
@@ -296,6 +297,8 @@ export interface RailItem {
   title: string;
   sub?: string;
   photo?: string;
+  /** 있으면 장소의 실제 사진(구글)을 불러와 photo 자리에 보여 준다 */
+  photoQuery?: PlacePhotoQuery;
   note?: string;
   highlight?: boolean;
   /** 지도에서 고른 일정 */
@@ -337,13 +340,22 @@ export function RailList({ items, compact = false }: { items: RailItem[]; compac
 }
 
 function RailCardBody({ it }: { it: RailItem }) {
+  const real = usePlacePhoto(it.photoQuery);
+  const credit = photoCredit(real.photo);
   return (
     <>
-      {it.photo && <img className="rail-thumb" src={it.photo} alt="" width={48} height={54} />}
-      <span className="activity-body">
+      {real.photo ? (
+        <img className="rail-thumb" src={real.photo.url} alt={it.photoQuery?.name ?? ''} width={48} height={54} loading="lazy" />
+      ) : real.loading ? (
+        <span className="rail-thumb rail-thumb-pending" aria-hidden="true" />
+      ) : (
+        it.photo && <img className="rail-thumb" src={it.photo} alt="" width={48} height={54} />
+      )}
+      <span className="activity-body" ref={real.ref}>
         <span className="sr-only">{it.time} · </span>
         <strong>{it.title}</strong>
         {it.sub && <span>{it.sub}</span>}
+        {credit && <span className="photo-credit">{credit}</span>}
       </span>
     </>
   );

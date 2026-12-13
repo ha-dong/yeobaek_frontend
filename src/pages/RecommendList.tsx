@@ -7,6 +7,7 @@ import { useAppState } from '../lib/appState';
 import { Route, useNav } from '../lib/navigation';
 import { formatDuration } from '../lib/nearby';
 import { MAX_COUNT, useGapRecommend } from '../hooks/useRecommend';
+import { photoCredit, usePlacePhoto } from '../hooks/usePlacePhoto';
 
 /**
  * Mobile 14 AI Suggestions · 여백에 맞는 장소
@@ -200,6 +201,13 @@ function SuggestionCard({
 }) {
   const id = pickKey(place);
   const name = place.place.placeName;
+  const real = usePlacePhoto({
+    googlePlaceId: place.place.googlePlaceId,
+    name,
+    lat: place.place.placeLat,
+    lng: place.place.placeLng,
+  });
+  const credit = photoCredit(real.photo);
   const tags = [
     KIND_LABEL[place.kind],
     place.rating != null ? `★ ${place.rating.toFixed(1)}${place.reviewCount ? ` (${place.reviewCount})` : ''}` : null,
@@ -209,9 +217,16 @@ function SuggestionCard({
   return (
     <article className={`sugg-card ${asking ? 'is-asking' : ''}`} aria-labelledby={`sugg-${id}`}>
       <div className="sugg-main">
-        <span className="sugg-photo-empty" aria-hidden="true">
-          {KIND_LABEL[place.kind]}
-        </span>
+        <div className="sugg-photo-wrap" ref={real.ref}>
+          {real.photo ? (
+            <img src={real.photo.url} alt={name} width={94} height={100} loading="lazy" />
+          ) : (
+            <span className="sugg-photo-empty" aria-hidden="true">
+              {real.loading ? '' : KIND_LABEL[place.kind]}
+            </span>
+          )}
+          {credit && <small className="photo-credit">{credit}</small>}
+        </div>
         <div>
           <h3 id={`sugg-${id}`}>{name}</h3>
           <strong>

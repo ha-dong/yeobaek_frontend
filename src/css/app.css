@@ -6481,14 +6481,12 @@ button.map-marker {
   background-color: #eceef1;
 }
 
-/* 여행 일정 확인 - 펼친 패널 */
+/* 여행 일정 확인 - 펼친 패널: 컬러 조합과 상관없이 항상 투명 */
 .screen[data-frame='Mobile 13 AI Nearby Recommendations']
 .recommend-stage.is-expanded .recommend-panel {
-  background-color: color-mix(
-    in srgb,
-    var(--select) 45%,
-    white
-  );
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 }
 
 
@@ -6502,14 +6500,43 @@ button.map-marker {
   background-color: #eceef1;
 }
 
-/* 펼친 상태: 사용자 테마 색상 45% 적용 */
+/* 펼친 상태: 컬러 조합과 상관없이 항상 투명 */
 .screen[data-frame='Mobile 16 Connections']
 .conn-stage.is-expanded .gathering-panel {
-  background-color: color-mix(
-    in srgb,
-    var(--select, var(--brand-700)) 45%,
-    white
-  );
+  background: transparent;
+  box-shadow: none;
+}
+
+/* 투명해진 패널 위에서 지도 위 글자가 읽히도록 흰 반투명 배경 */
+.screen[data-frame='Mobile 16 Connections']
+.conn-stage.is-expanded .empty-day {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.screen[data-frame='Mobile 16 Connections']
+.conn-stage.is-expanded .conn-group-title,
+.screen[data-frame='Mobile 16 Connections']
+.conn-stage.is-expanded .conn-group-note,
+.screen[data-frame='Mobile 16 Connections']
+.conn-stage.is-expanded .conn-footnote {
+  width: fit-content;
+  padding: 6px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.screen[data-frame='Mobile 16 Connections']
+.conn-stage.is-expanded .conn-footnote {
+  padding: 8px 12px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.screen[data-frame='Mobile 16 Connections']
+.conn-stage.is-expanded .panel-count {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
 }
 
 /* 모임 카드는 흰색으로 유지 */
@@ -7090,4 +7117,41 @@ button.map-marker {
 /* Mobile 13: 접힌 상태에서는 손잡이만 보이고 패널 내용은 숨긴다 (지도를 넓게) */
 .recommend-stage:not(.is-expanded) .recommend-panel-scroll {
   display: none;
+}
+
+/* 장소 실제 사진 (Google) — 촬영자 표시 · 로딩 중 칸 유지 */
+.photo-credit {
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--brand-600);
+  opacity: 0.8;
+}
+
+.rail-thumb-pending,
+.accepted-thumb-pending {
+  display: block;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: var(--mist-100);
+}
+
+.rail-thumb-pending {
+  width: 48px;
+  height: 54px;
+}
+
+.accepted-thumb-pending {
+  width: 48px;
+  height: 48px;
+}
+
+.sugg-main .sugg-photo-wrap {
+  width: 94px;
+  flex-shrink: 0;
+  gap: 2px;
+}
+
+.sugg-main .sugg-photo-wrap .photo-credit {
+  font-size: 9px;
+  word-break: keep-all;
 }
