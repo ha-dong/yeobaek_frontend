@@ -39,6 +39,8 @@ export interface Member {
   nickname: string;
   role?: string; // '모임장' 등
   icon?: 'sun' | 'camera' | 'cloud' | 'footprints' | 'heart';
+  joinedAt?: string; // //추가 들어온 시간 (서버 모임만, "2026-11-30T20:29:19") → 대화방 참여자 창
+  avatar?: string; // //추가 프로필 사진 주소 (서버 모임만, /api/files/번호). 없으면 닉네임 첫 글자
 }
 
 export interface Gathering {
@@ -57,6 +59,7 @@ export interface Gathering {
   extraNote?: string;
   maxPeople: number;
   members: Member[];
+  myJoinedAt?: string; // //추가 내가 들어온 시간 (서버 모임만). members 에는 내가 빠져 있어서 따로 둠
   photo?: string; // 'sushi' | 'asakusa' | data URL
   photos?: string[]; // //추가 서버 모임 사진 주소 전부 (/api/files/번호) → 상세 화면 사진 줄 · api/together.ts toGathering 이 채움
   /** Figma에 그려진 예시 모임이면 true */

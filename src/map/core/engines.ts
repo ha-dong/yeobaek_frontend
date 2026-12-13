@@ -1,6 +1,9 @@
 import { googleEngine } from '../engines/google/googleEngine';
 import { googleSearcher } from '../engines/google/search';
+import { googleSearcher } from '../engines/google/search';
 import { kakaoEngine } from '../engines/kakao/kakaoEngine';
+import { kakaoSearcher } from '../engines/kakao/search';
+import type { MapEngine, MapProviderId, PlaceSearcher } from './types';
 import { kakaoSearcher } from '../engines/kakao/search';
 import type { MapEngine, MapProviderId, PlaceSearcher } from './types';
 
@@ -15,6 +18,16 @@ const ENGINES: Record<MapProviderId, MapEngine> = {
 
 export function getEngine(provider: MapProviderId): MapEngine {
   return ENGINES[provider];
+}
+
+/** 공급자 id → 장소 검색 (place/ 모듈이 이 함수로만 검색 엔진을 쓴다) */
+const SEARCHERS: Record<MapProviderId, PlaceSearcher> = {
+  google: googleSearcher,
+  kakao: kakaoSearcher,
+};
+
+export function getSearcher(provider: MapProviderId): PlaceSearcher {
+  return SEARCHERS[provider];
 }
 
 /** 공급자 id → 장소 검색 (place/ 모듈이 이 함수로만 검색 엔진을 쓴다) */
