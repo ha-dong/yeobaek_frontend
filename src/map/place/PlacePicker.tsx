@@ -1,80 +1,122 @@
-// [지도] //추가 카카오api 넣어야함
-// 장소 고르기: 검색해서 고르거나, 지도를 콕 눌러 고르면 onSelect(place) 로 알려 줘요.
-import { useEffect, useMemo, useRef, useState } from 'react'; // //수정 useEffect 추가 → 밖에서 바뀐 위치로 지도 옮기기
-import { MapView } from '../core/MapView'; // core 의 지도 부품 //수정 안내 문구
-import type { LatLng, MapHandle, MapMarker, Place, PlaceSearcher } from '../core/types';
+import { useRef, useState } from 'react';
+import { MapView } from '../core/MapView';
+import { hasKey } from '../core/config';
+import { getSearcher } from '../core/engines';
+import type { LatLng, MapHandle, MapMarker, MapProviderId, Place } from '../core/types';
 import { PlaceSearchBox } from './PlaceSearchBox';
 
-interface Props {
-  provider: 'kakao' | 'google';
-  searcher: PlaceSearcher;
-  value: Place | null;
-  onSelect: (place: Place) => void;
+export interface PlacePickerProps {
+  /** 국내 여행 = kakao, 해외 = google */
+  provider: MapProviderId;
+  /** 여행 나라 코드 (ISO alpha-2) — 이 나라 안의 장소만 검색 */
+  country?: string;
+  /** 처음 지도 중심 (고른 장소가 있으면 그곳) */
+  center: LatLng;
+  /** 이미 고른 장소 */
+  initial?: Place;
+  /** 같은 날 다른 일정 (번호 마커로 흐리게 보여 준다) */
+  others?: { id: string; position: LatLng; label: string; title: string }[];
+  onPick: (place: Place) => void;
+  onCancel: () => void;
 }
 
-export function PlacePicker({ provider, searcher, value, onSelect }: Props) {
-  const map = useRef<MapHandle | null>(null); // 지도 리모컨
-  const latest = useRef(0); // 마지막으로 고른 것만 반영
-  const [ready, setReady] = useState(false);
+/**
+ * 지도에서 장소 고르기 — 지도 위 검색창으로 찾거나, 지도를 눌러 그 자리 주소로 고른다.
+ * 시트 틀은 화면 쪽에서 BottomSheet size="tall" 로 감싼다 (지도가 남은 높이를 모두 쓴다).
+ */
+export function PlacePicker({ provider, country, center, initial, others = [], onPick, onCancel }: PlacePickerProps) {
+  const [chosen, setChosen] = useState<Place | undefined>(initial);
+  const [text, setText] = useState(initial?.name ?? '');
+  const [busy, setBusy] = useState(false);
+  const mapRef = useRef<MapHandle | null>(null);
+  const ticket = useRef(0);
+  // 검색 기준은 처음 중심 (지도를 옮겨도 그 지역 안에서 찾는다), 고른 곳이 있으면 그 주변
+  const near = chosen ?? center;
 
-  // useMemo: 값이 바뀔 때만 마커를 다시 만들기 (가이드 필수 규칙)
-  const markers = useMemo<MapMarker[]>(
-    () =>
-      value
-        ? [{ id: 'picked', position: { lat: value.lat, lng: value.lng }, title: value.name, selected: true }]
-        : [],
-    [value],
-  );
-
-  const fromHere = useRef(false); // //추가 이 부품 안(검색 · 지도 누르기)에서 고른 건지 → 그때는 아래 useEffect 가 지도를 안 옮김
-
-  useEffect(() => { // //추가 밖(예: 모임 만들기의 "현위치")에서 value 가 바뀌면 그 위치로 지도 이동 → 핀이 화면 밖에 있지 않게
-    if (fromHere.current) {
-      fromHere.current = false; // 안에서 고른 것: 검색은 select 가 이미 옮겼고, 지도 누르기는 이미 보이는 곳이라 그대로
-      return;
-    }
-    if (ready && value) map.current?.setCenter({ lat: value.lat, lng: value.lng }, 16); // 지도 준비가 끝났을 때만
-  }, [ready, value]);
-
-  const select = (place: Place) => {
-    fromHere.current = true; // //추가 검색으로 고름
-    latest.current++;
-    onSelect(place);
-    map.current?.setCenter({ lat: place.lat, lng: place.lng }, 16);
+  const choose = (p: Place, move = true) => {
+    setChosen(p);
+    setText(p.name.slice(0, 40));
+    if (move) mapRef.current?.setCenter({ lat: p.lat, lng: p.lng }, 16);
   };
 
-  const pickAt = async (at: LatLng) => {
-    const turn = ++latest.current;
-    let found: Place | null = null;
-    try {
-      found = await searcher.reverseGeocode(at);
-    } catch {
-      // 주소를 못 받아도 좌표로 고를 수는 있어야 해서 아래 기본값 사용
-    }
-    if (turn !== latest.current) return;
-    const coords = `${at.lat.toFixed(5)}, ${at.lng.toFixed(5)}`;
-    fromHere.current = true; // //추가 지도를 눌러 고름
-    onSelect(found ?? { provider, name: '지도에서 고른 위치', address: coords, ...at });
+  const onMapClick = (at: LatLng) => {
+    const mine = ++ticket.current;
+    setBusy(true);
+    const fallback: Place = { provider, name: '선택한 위치', address: '', lat: at.lat, lng: at.lng };
+    getSearcher(provider)
+      .reverseGeocode(at)
+      .then((p) => mine === ticket.current && choose(p ?? fallback, false))
+      .catch(() => mine === ticket.current && choose(fallback, false))
+      .finally(() => {
+        if (mine === ticket.current) setBusy(false);
+      });
   };
+
+  const markers: MapMarker[] = [
+    ...others.map((o) => ({ id: `o-${o.id}`, position: o.position, label: o.label, title: o.title, color: 'muted' as const })),
+    ...(chosen
+      ? [{ id: 'chosen', position: { lat: chosen.lat, lng: chosen.lng }, title: chosen.name, color: 'accent' as const, selected: true }]
+      : []),
+  ];
+
+  if (!hasKey(provider)) {
+    return <p className="place-picker-error">지도 키가 설정되지 않아 장소를 고를 수 없어요. (.env.local 확인)</p>;
+  }
 
   return (
-    <div>
-      <PlaceSearchBox key={provider} searcher={searcher} disabled={!ready} onSelect={select} />
-      <MapView
-        provider={provider}
-        markers={markers}
-        onMapClick={pickAt}
-        onReady={(handle) => {
-          map.current = handle;
-          setReady(true);
-        }}
-        style={{ height: 280 }}
-      />
-      {value && (
-        <p role="status">
-          선택한 위치: {value.name} · {value.address}
-        </p>
-      )}
+    <div className="place-picker">
+      <div className="place-picker-stage">
+        <MapView
+          provider={provider}
+          center={initial ? { lat: initial.lat, lng: initial.lng } : center}
+          zoom={initial ? 16 : 13}
+          markers={markers}
+          onMapClick={onMapClick}
+          onReady={(m) => {
+            mapRef.current = m;
+            // 시트가 올라오는 애니메이션 뒤 크기가 정해지므로 한 번 더 그린다 (카카오는 안 하면 회색 영역이 남음)
+            window.setTimeout(() => m.relayout(), 250);
+          }}
+          className="place-picker-map"
+        />
+        <div className="place-picker-search">
+          <PlaceSearchBox
+            id="place-picker-search"
+            provider={provider}
+            country={country}
+            value={text}
+            location={chosen && chosen.name.slice(0, 40) === text ? chosen : undefined}
+            near={near}
+            placeholder="🔍 장소 이름으로 검색"
+            autoFocus
+            onChange={(t, picked) => {
+              setText(t);
+              if (picked) choose(picked);
+            }}
+          />
+        </div>
+      </div>
+
+      <div className="place-picker-chosen" aria-live="polite">
+        {busy ? (
+          <span>주소를 찾는 중…</span>
+        ) : chosen ? (
+          <>
+            <strong>{chosen.name}</strong>
+            {chosen.address && chosen.address !== chosen.name && <span>{chosen.address}</span>}
+          </>
+        ) : (
+          <span>검색하거나 지도를 눌러 장소를 골라 주세요.</span>
+        )}
+      </div>
+      <div className="sheet-actions">
+        <button type="button" className="btn-secondary" onClick={onCancel}>
+          취소
+        </button>
+        <button type="button" className="btn-primary" disabled={!chosen || busy} onClick={() => chosen && onPick(chosen)}>
+          이 장소로 선택
+        </button>
+      </div>
     </div>
   );
 }

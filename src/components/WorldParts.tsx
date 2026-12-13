@@ -298,6 +298,8 @@ export interface RailItem {
   photo?: string;
   note?: string;
   highlight?: boolean;
+  /** 지도에서 고른 일정 */
+  selected?: boolean;
   onSelect?: () => void;
 }
 
@@ -313,7 +315,12 @@ export function RailList({ items, compact = false }: { items: RailItem[]; compac
               <span className="rail-line" />
             </div>
             {it.onSelect ? (
-              <button type="button" className={`activity-card rail-card ${it.highlight ? 'is-highlight' : ''}`} onClick={it.onSelect}>
+              <button
+                type="button"
+                className={`activity-card rail-card ${it.highlight ? 'is-highlight' : ''} ${it.selected ? 'is-selected' : ''}`}
+                onClick={it.onSelect}
+                aria-pressed={it.selected}
+              >
                 <RailCardBody it={it} />
               </button>
             ) : (

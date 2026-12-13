@@ -1,4 +1,5 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
+import { destinationLabel } from '../lib/destinations';
 import { ScreenShell } from '../components/ScreenShell';
 import { BellButton, BottomNav, ConfirmDialog } from '../components/TripParts';
 import { calendarDays, clover, house, plusWhite, sparkles, users } from '../components/icons';
@@ -131,7 +132,7 @@ export function Home() {
               <article key={trip.id} className="trip-card">
                 <div className="trip-card-main">
                   <p className="trip-card-title">
-                    {trip.destination ? `${trip.destination.city} · ${trip.destination.country}` : '여행지 미정'}
+                    {destinationLabel(trip.destination)}
                   </p>
                   <p className="trip-card-meta">
                     {trip.startDate && trip.endDate

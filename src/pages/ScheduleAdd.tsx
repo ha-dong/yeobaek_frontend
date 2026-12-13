@@ -1,13 +1,15 @@
 import { DayTabStrip } from '../components/DayTabStrip';
+import { destinationLabel } from '../lib/destinations';
 import { SafeForm } from '../components/SafeForm';
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ScreenShell } from '../components/ScreenShell';
-import { BellButton, BottomNav, ConfirmDialog } from '../components/TripParts';
+import { BellButton, BottomNav, BottomSheet, ConfirmDialog } from '../components/TripParts';
 import { pencil, plusCircle } from '../components/icons';
 import { useAppState } from '../lib/appState';
 import { formatMDW, formatShort, ISODate } from '../lib/dates';
 import { Route, useNav } from '../lib/navigation';
-import { Activity, DayPlan, newId, peopleCount, sortActivities, tripDates, useTrips } from '../lib/tripStore';
+import { Activity, DayPlan, mapProviderOf, newId, peopleCount, sortActivities, tripDates, useTrips } from '../lib/tripStore';
+import { DEFAULT_CENTER, PlacePicker, type LatLng, type MapProviderId, type Place } from '../map';
 
 const EMPTY_DAY: DayPlan = { title: '', activities: [] };
 
@@ -35,13 +37,12 @@ function nextTime(list: Activity[]): string {
 export function ScheduleAdd({ route }: { route: Extract<Route, { name: 'itinerary' }> }) {
   const { back, push, reset, resetTo, backTo, replace, canGoBack } = useNav();
   const { showToast } = useAppState();
-  const { draft, updateDraft, saveDraft, trips } = useTrips();
+  const { draft, updateDraft, saveDraft, commitBasics, syncState, retrySync } = useTrips();
   const dates = useMemo(() => (draft ? tripDates(draft) : []), [draft]);
   const [selected, setSelected] = useState<ISODate | null>(route.day ?? null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState(false);
   const [deleting, setDeleting] = useState<Activity | null>(null);
-  const [saving, setSaving] = useState(false);
   const tabsRef = useRef<HTMLDivElement>(null);
 
   // 여행 정보가 없으면 Mobile 09로 돌려보낸다 (새로고침·직접 접근 대비)
@@ -60,9 +61,26 @@ export function ScheduleAdd({ route }: { route: Extract<Route, { name: 'itinerar
 
   const plan = draft.days[day] ?? EMPTY_DAY;
   const activities = sortActivities(plan.activities);
-  const savedVersion = trips.find((t) => t.id === draft.id);
-  const isDirty = !savedVersion || (draft.updatedAt ?? 0) > (savedVersion.savedAt ?? 0);
   const people = peopleCount(draft);
+  // 국내 여행은 카카오, 해외 여행은 구글로 장소를 찾는다
+  const provider = mapProviderOf(draft);
+  // 검색 기준 위치: 그 일정보다 앞선 일정 중 위치가 있는 마지막 곳 (없으면 이 날의 아무 위치)
+  // 이 날 위치가 없으면: 앞 날짜의 마지막 장소 → 여행지 기본 중심 (국내 = 그 도시, 해외 = 그 나라 대표 도시)
+  const prevDayLast = dates
+    .slice(0, dates.indexOf(day))
+    .reverse()
+    .map((d) => sortActivities(draft.days[d]?.activities ?? []).reverse().find((a) => a.location)?.location)
+    .find(Boolean);
+  const baseCenter: LatLng = prevDayLast ?? draft.destination?.center ?? DEFAULT_CENTER[provider];
+  // 검색 · 지도 기준 위치: 그 일정보다 앞선 일정 중 위치가 있는 마지막 곳 (없으면 이 날의 아무 위치 → baseCenter)
+  const nearFor = (index: number): LatLng =>
+    activities.slice(0, index).reverse().find((a) => a.location)?.location ??
+    activities.find((a) => a.location)?.location ??
+    baseCenter;
+  const dayStops = activities
+    .map((a, i) => ({ a, i }))
+    .filter(({ a }) => a.location)
+    .map(({ a, i }) => ({ id: a.id, position: { lat: a.location!.lat, lng: a.location!.lng }, label: String(i + 1), title: a.place }));
 
   const setPlan = (next: DayPlan) =>
     updateDraft((t) => ({ ...t, days: { ...t.days, [day]: next } }));
@@ -78,15 +96,16 @@ export function ScheduleAdd({ route }: { route: Extract<Route, { name: 'itinerar
   const removeActivity = (id: string) => setPlan({ ...plan, activities: plan.activities.filter((x) => x.id !== id) });
 
   const save = async () => {
-    if (saving) return;
-    setSaving(true);
-    const result = await saveDraft();
-    setSaving(false);
-    if (!result.ok) {
-      showToast(result.message, 'error');
-      return;
+    // 1단계에서 서버에 여행을 못 만들었으면 지금 다시 만든다
+    if (!draft.serverId) {
+      const result = await commitBasics();
+      if (!result.ok) {
+        showToast(result.message, 'error');
+        return;
+      }
     }
-    const saved = result.trip;
+    const saved = saveDraft();
+    if (!saved) return;
     showToast('일정을 저장했어요. 나의 일정에서 언제든 다시 열어 볼 수 있어요.', 'success');
     // Figma 연결선: Mobile 10 → Mobile 12 (날짜별 일정). 12에서 뒤로 가면 Mobile 11 나의 일정.
     // 12에서 "일정 편집"으로 들어왔다면 그 12 화면으로 돌아간다.
@@ -94,7 +113,7 @@ export function ScheduleAdd({ route }: { route: Extract<Route, { name: 'itinerar
     resetTo([{ name: 'schedules' }, { name: 'dayPlan', tripId: saved.id, day }]);
   };
 
-  const subtitle = `2 / 2 · ${draft.destination ? `${draft.destination.city}, ${draft.destination.country}` : '여행지 미정'} · ${people}명`;
+  const subtitle = `2 / 2 · ${destinationLabel(draft.destination)} · ${people}명`;
 
   return (
     <ScreenShell
@@ -176,6 +195,10 @@ export function ScheduleAdd({ route }: { route: Extract<Route, { name: 'itinerar
                 {editingId === a.id ? (
                   <ActivityForm
                     mode="edit"
+                    provider={provider}
+                    country={draft.destination?.code}
+                    near={nearFor(i)}
+                    others={dayStops.filter((s) => s.id !== a.id)}
                     initial={a}
                     onCancel={() => setEditingId(null)}
                     onDelete={() => setDeleting(a)}
@@ -196,6 +219,11 @@ export function ScheduleAdd({ route }: { route: Extract<Route, { name: 'itinerar
                       <span className="sr-only">{a.time} · </span>
                       <strong>{a.place}</strong>
                       {a.memo && <span>{a.memo}</span>}
+                      {a.location ? (
+                        a.location.address && <span className="activity-location">📍 {a.location.address}</span>
+                      ) : (
+                        <span className="activity-location is-missing">위치 없음 · 동선에서 빠져요</span>
+                      )}
                     </button>
                     <button
                       type="button"
@@ -215,6 +243,10 @@ export function ScheduleAdd({ route }: { route: Extract<Route, { name: 'itinerar
         <ActivityForm
           key={`new-${day}-${activities.length}`}
           mode="new"
+          provider={provider}
+          country={draft.destination?.code}
+          near={nearFor(activities.length)}
+          others={dayStops}
           initial={{ id: '', time: nextTime(plan.activities), place: '', memo: '' }}
           onSubmit={(a) => {
             upsertActivity({ ...a, id: newId('act') });
@@ -229,13 +261,24 @@ export function ScheduleAdd({ route }: { route: Extract<Route, { name: 'itinerar
         <button type="button" className="link-button link-plain" onClick={() => push({ name: 'newTrip', returnTo: 'itinerary' })}>
           여행 정보(지역·날짜·동행) 수정
         </button>
-        <span className={`save-state ${isDirty ? 'is-dirty' : ''}`} aria-live="polite">
-          {isDirty ? '저장 전 · 임시 보관 중' : '저장됨'}
+        <span className={`save-state ${syncState.status === 'saved' || syncState.status === 'idle' ? '' : 'is-dirty'}`} aria-live="polite">
+          {!draft.serverId
+            ? '서버에 아직 없어요'
+            : syncState.status === 'saving'
+              ? '자동 저장 중…'
+              : syncState.status === 'error'
+                ? '자동 저장 실패'
+                : '자동 저장됨'}
         </span>
+        {syncState.status === 'error' && (
+          <button type="button" className="link-button link-plain" onClick={retrySync}>
+            다시 저장
+          </button>
+        )}
       </div>
 
-      <button type="button" className="btn-primary" onClick={save} disabled={saving}>
-        {saving ? '저장하는 중…' : '일정 저장하고 다음으로'}
+      <button type="button" className="btn-primary" onClick={() => void save()}>
+        일정 저장하고 다음으로
       </button>
 
       {deleting && (
@@ -299,12 +342,21 @@ function DayTitleEditor({
 
 function ActivityForm({
   mode,
+  provider,
+  country,
+  near,
+  others,
   initial,
   onSubmit,
   onCancel,
   onDelete,
 }: {
   mode: 'new' | 'edit';
+  provider: MapProviderId;
+  /** 여행 나라 코드 — 이 나라 안의 장소만 검색 */
+  country?: string;
+  near: LatLng;
+  others: { id: string; position: LatLng; label: string; title: string }[];
   initial: Activity;
   onSubmit: (a: Activity) => void;
   onCancel?: () => void;
@@ -312,10 +364,13 @@ function ActivityForm({
 }) {
   const [time, setTime] = useState(initial.time);
   const [place, setPlace] = useState(initial.place);
+  // 검색 결과에서 고른 위치 (글자를 고치면 사라진다)
+  const [location, setLocation] = useState<Place | undefined>(initial.location);
   const [memo, setMemo] = useState(initial.memo);
   const [submitted, setSubmitted] = useState(false);
+  const [picking, setPicking] = useState(false);
   const idBase = mode === 'new' ? 'new-activity' : `edit-${initial.id}`;
-  const placeError = submitted && !place.trim() ? '장소 또는 활동을 입력해 주세요.' : null;
+  const placeError = submitted && !place.trim() ? '장소를 검색해서 골라 주세요.' : null;
   const timeValid = isValidTime(time);
   const timeError = submitted && !timeValid ? '시간을 00:00~23:59 형식으로 입력해 주세요.' : null;
 
@@ -323,15 +378,34 @@ function ActivityForm({
     e.preventDefault();
     setSubmitted(true);
     if (!place.trim() || !timeValid) return;
-    onSubmit({ ...initial, time, place: place.trim(), memo: memo.trim() });
+    onSubmit({ ...initial, time, place: place.trim(), memo: memo.trim(), location });
     if (mode === 'new') {
       setPlace('');
+      setLocation(undefined);
       setMemo('');
       setSubmitted(false);
     }
   };
 
   return (
+    <>
+      {picking && (
+        <BottomSheet title="장소 고르기" size="tall" onClose={() => setPicking(false)}>
+          <PlacePicker
+            provider={provider}
+            country={country}
+            center={near}
+            initial={location}
+            others={others}
+            onCancel={() => setPicking(false)}
+            onPick={(p) => {
+              setPlace(p.name.slice(0, 40));
+              setLocation(p);
+              setPicking(false);
+            }}
+          />
+        </BottomSheet>
+      )}
     <SafeForm className={`activity-editor ${mode === 'edit' ? 'is-edit' : ''}`} onSubmit={submit} noValidate>
       {mode === 'new' && (
         <div className="activity-editor-title">
@@ -355,17 +429,26 @@ function ActivityForm({
           />
         </div>
         <div className="activity-place">
-          <label htmlFor={`${idBase}-place`}>장소 / 활동</label>
-          <input
+          <label htmlFor={`${idBase}-place`}>장소</label>
+          {/* 글자로 쓰지 않고 지도에서 검색해 고른다 (여행 지역 안의 장소만) */}
+          <button
             id={`${idBase}-place`}
-            placeholder="장소를 검색해 주세요"
-            value={place}
-            maxLength={40}
-            onChange={(e) => setPlace(e.target.value)}
+            type="button"
+            className={`place-pick-button ${place ? 'is-picked' : ''}`}
+            onClick={() => setPicking(true)}
             aria-invalid={Boolean(placeError) || undefined}
             aria-describedby={placeError ? `${idBase}-err` : undefined}
-            required
-          />
+            aria-haspopup="dialog"
+          >
+            {place ? (
+              <>
+                <strong>{place}</strong>
+                <span>{location ? `📍 ${location.address || '위치 저장됨'}` : '위치 없음 · 눌러서 장소를 골라 주세요'}</span>
+              </>
+            ) : (
+              <span className="place-pick-placeholder">🔍 장소를 검색해서 골라 주세요</span>
+            )}
+          </button>
         </div>
       </div>
       <div className="activity-memo">
@@ -399,5 +482,6 @@ function ActivityForm({
         </button>
       </div>
     </SafeForm>
+    </>
   );
 }

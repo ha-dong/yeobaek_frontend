@@ -147,6 +147,17 @@ function createHandle(container: HTMLElement, options: { center: LatLng; zoom: n
       clearLines();
       lines = next.map(addLine);
     },
+    getBounds() {
+      const b = map.getBounds();
+      if (!b) return null;
+      const sw = b.getSouthWest();
+      const ne = b.getNorthEast();
+      return { sw: { lat: sw.lat(), lng: sw.lng() }, ne: { lat: ne.lat(), lng: ne.lng() } };
+    },
+    onIdle(listener) {
+      const handle = map.addListener('idle', () => listener());
+      return () => handle.remove();
+    },
     onClick(listener) {
       const handle = map.addListener('click', (e: any) => {
         if (e.latLng) listener({ lat: e.latLng.lat(), lng: e.latLng.lng() });

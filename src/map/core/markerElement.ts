@@ -16,7 +16,9 @@ export function markerColor(color: MapMarker['color']): string {
 export function createMarkerElement(marker: MapMarker): HTMLElement {
   const el = document.createElement(marker.onClick ? 'button' : 'div');
   if (el instanceof HTMLButtonElement) el.type = 'button';
-  el.className = `map-marker${marker.label ? ' has-label' : ''}${marker.selected ? ' is-selected' : ''}`;
+  el.className =
+    `map-marker${marker.label ? ' has-label' : ''}${marker.text ? ' has-text' : ''}` +
+    `${marker.selected ? ' is-selected' : ''}${marker.dimmed ? ' is-dimmed' : ''}`;
   el.style.setProperty('--marker-color', markerColor(marker.color));
   if (marker.title) {
     el.title = marker.title;
@@ -26,6 +28,13 @@ export function createMarkerElement(marker: MapMarker): HTMLElement {
   dot.className = 'map-marker-dot';
   if (marker.label) dot.textContent = marker.label;
   el.appendChild(dot);
+  if (marker.text) {
+    // 이름표는 점 옆에 띄워 둔다 (마커의 기준점은 점 가운데 그대로)
+    const text = document.createElement('span');
+    text.className = 'map-marker-text';
+    text.textContent = marker.text;
+    el.appendChild(text);
+  }
   if (marker.onClick) {
     const onClick = marker.onClick;
     el.addEventListener('click', (e) => {

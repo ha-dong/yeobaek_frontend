@@ -1,4 +1,5 @@
 import { DayTabStrip } from '../components/DayTabStrip';
+import { destinationLabel } from '../lib/destinations';
 import { SafeForm } from '../components/SafeForm';
 import { useEffect, useState } from 'react';
 import { ScreenShell } from '../components/ScreenShell';
@@ -89,7 +90,7 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
           {formatMDW(day)}, {plan.title || `${city}의 ${idx + 1}일차`}
         </h2>
         <p className="dayplan-sub">
-          {trip.destination ? `${trip.destination.country} ${trip.destination.city}` : ''} · {withWhom(trip)}
+          {destinationLabel(trip.destination)} · {withWhom(trip)}
         </p>
       </div>
 

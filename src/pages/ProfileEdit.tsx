@@ -7,7 +7,6 @@ import { useAppState } from '../lib/appState';
 import { useNav } from '../lib/navigation';
 import { useWorld } from '../lib/worldStore';
 import { deleteAvatar, ProfileResult, saveProfileInfo, toBlob, toLocalProfile, uploadAvatar } from '../api/profile';
-import puppyAvatar from '../assets/avatar-puppy.png';
 
 /** 프로필 사진을 정사각형 200px로 줄여 data URL로 */
 function toAvatar(file: File): Promise<string> {
@@ -56,7 +55,7 @@ export function ProfileEdit() {
 
   /**
    * 서버에 저장한 뒤 화면 값을 서버 응답으로 맞춘다.
-   *  - 사진이 바뀌었으면 먼저 올리거나 지운다 (예시 캐릭터도 이미지 파일로 올린다)
+   *  - 사진이 바뀌었으면 먼저 올리거나 지운다
    *  - 닉네임 · 소개는 PUT /api/profile
    */
   const save = async () => {
@@ -68,7 +67,6 @@ export function ProfileEdit() {
     if (avatar !== profile.avatar) {
       try {
         if (avatar === 'initial') result = await deleteAvatar();
-        else if (avatar === 'puppy') result = await uploadAvatar(await toBlob(puppyAvatar), 'avatar-puppy.png');
         else result = await uploadAvatar(await toBlob(avatar), 'avatar.jpg');
       } catch {
         result = { ok: false, reason: 'error', message: '사진을 준비하지 못했어요.' };
@@ -148,16 +146,6 @@ export function ProfileEdit() {
           <div className="sheet-actions sheet-actions-stack photo-choices">
             <button type="button" className="btn-secondary" onClick={() => fileRef.current?.click()}>
               사진 올리기
-            </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => {
-                setAvatar('puppy');
-                setPicker(false);
-              }}
-            >
-              Figma 예시 캐릭터 쓰기
             </button>
             <button
               type="button"

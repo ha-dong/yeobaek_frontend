@@ -5,7 +5,8 @@ import { RailList } from '../components/WorldParts';
 import { ticket } from '../components/icons';
 import { useAppState } from '../lib/appState';
 import { Route, useNav } from '../lib/navigation';
-import { findPlace, fromMinutes, toMinutes } from '../lib/nearby';
+import { fromMinutes, toMinutes } from '../lib/nearby';
+import { likedPickOf } from '../hooks/useRecommend';
 import { Activity, sortActivities, useTrips } from '../lib/tripStore';
 
 /** Mobile 15 Review Change · 좋아요 선택 후 완료 */
@@ -17,7 +18,9 @@ export function RecommendResult({ route }: { route: Extract<Route, { name: 'revi
   const plan = trip?.days[route.day];
   const list = sortActivities(plan?.activities ?? []);
   const added = list.find((a) => a.id === route.activityId);
-  const place = findPlace(added?.placeId);
+  // 좋아요로 추가한 추천 정보 (새로고침하면 사라져서, 없으면 메모의 '체류 N분'을 쓴다)
+  const pick = likedPickOf(added?.id);
+  const stay = pick?.stayMinutes ?? Number(/체류 (\d+)분/.exec(added?.memo ?? '')?.[1] ?? 30);
 
   const goPlan = () => {
     if (!backTo((r) => r.name === 'dayPlan' && r.tripId === route.tripId)) {
@@ -66,7 +69,7 @@ export function RecommendResult({ route }: { route: Extract<Route, { name: 'revi
   const next = list.slice(idx + 1)[0];
   const beforeList = [prev, next].filter(Boolean) as Activity[];
   const afterList = [prev, added, next].filter(Boolean) as Activity[];
-  const end = fromMinutes(toMinutes(added.time) + (place?.stay ?? 30));
+  const end = fromMinutes(toMinutes(added.time) + stay);
 
   return shell(
     <>
@@ -115,9 +118,10 @@ export function RecommendResult({ route }: { route: Extract<Route, { name: 'revi
         </h3>
         <p>
           {prev ? `${prev.place} 이후 ` : ''}
-          {added.place}까지 도보 {place?.walk ?? '-'}분, 대중교통 {place?.transit ?? '-'}분(예상)으로 계산해 {added.time}–{end}로
+          {added.place}까지 이동 {pick ? `약 ${pick.moveInMin}분` : '시간'}(예상), 머무는 시간 {stay}분으로 계산해 {added.time}–{end}로
           넣었어요.{next ? ` ${next.time} ${next.place}은(는) 그대로 유지했어요.` : ''}
         </p>
+        {pick?.reason && <p>{pick.reason}</p>}
       </section>
 
       <button type="button" className="btn-primary" onClick={goPlan}>
@@ -126,7 +130,7 @@ export function RecommendResult({ route }: { route: Extract<Route, { name: 'revi
       <button type="button" className="btn-outline btn-outline-strong" onClick={cancel}>
         추가 취소
       </button>
-      <p className="footnote center">AI가 제안하고, 여행자가 결정해요. (추천은 데모 데이터예요)</p>
+      <p className="footnote center">AI가 제안하고, 여행자가 결정해요.</p>
     </>,
   );
 }

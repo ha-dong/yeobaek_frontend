@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { destinationLabel } from '../lib/destinations';
 import { ScreenShell } from '../components/ScreenShell';
 import { logout } from '../api/auth';
 import { useServerProfile } from '../lib/useServerProfile';
@@ -128,7 +129,7 @@ export function MyProfile() {
           <article key={trip.id} className="notebook-card">
             <DestinationThumb destination={trip.destination} className="notebook-photo" />
             <span className="chip chip-soft">
-              {trip.destination ? `${trip.destination.country} · ${trip.destination.city}` : '여행지 미정'} / {tripStatus(trip)}
+              {destinationLabel(trip.destination)} / {tripStatus(trip)}
             </span>
             <h3>{tripTitle(trip)}</h3>
             <p className="notebook-meta">

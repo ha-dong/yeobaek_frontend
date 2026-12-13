@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { destinationLabel } from '../lib/destinations';
 import { ScreenShell } from '../components/ScreenShell';
 import { BellButton, BottomNav } from '../components/TripParts';
 import { chevronUp, mapWhite, pencil, sparkles, trainFront } from '../components/icons';
@@ -6,6 +7,7 @@ import { formatMDW, formatShort, ISODate } from '../lib/dates';
 import { Route, useNav } from '../lib/navigation';
 import { activityPhoto, findPlace, toMinutes, fromMinutes } from '../lib/nearby';
 import { sortActivities, tripDates, tripTitle, useTrips } from '../lib/tripStore';
+import { citiesOnTheWay } from '../map';
 import { DestinationThumb, timezoneLine, tripDateRange } from '../utils/tripFormat';
 import { DayTabStrip } from '../components/DayTabStrip';
 import { RailList } from '../components/WorldParts';
@@ -34,6 +36,8 @@ export function ScheduleDay({ route }: { route: Extract<Route, { name: 'dayPlan'
   const plan = trip.days[day] ?? { title: '', activities: [] };
   const list = sortActivities(plan.activities);
   const aiPicks = list.filter((a) => a.source === 'ai');
+  // 이 날 들르는 도시 (해외는 나라만 정하므로 장소 주소에서 뽑는다) — "후쿠오카 → 교토"
+  const cities = citiesOnTheWay(list.map((a) => a.location?.address));
   const dest = trip.destination;
 
   const selectDay = (d: ISODate) => {
@@ -54,7 +58,7 @@ export function ScheduleDay({ route }: { route: Extract<Route, { name: 'dayPlan'
       frame="Mobile 12 Daily Itinerary"
       tone="brand"
       title={tripTitle(trip)}
-      subtitle={`${tripDateRange(trip, '–')} · ${dest?.country ?? '여행지 미정'} · ${1 + trip.companions.length}명`}
+      subtitle={`${tripDateRange(trip, '–')} · ${destinationLabel(dest)} · ${1 + trip.companions.length}명`}
       onBack={canGoBack ? back : () => reset({ name: 'schedules' })}
       trailing={<BellButton />}
       contentClassName="dayplan-content"
@@ -86,13 +90,16 @@ export function ScheduleDay({ route }: { route: Extract<Route, { name: 'dayPlan'
       <section id="dayplan-panel" role="tabpanel" className="day-panel" aria-label={`${formatMDW(day)} 일정`}>
         <div>
           <div className="section-row">
-            <h2 className="dayplan-title">{plan.title || `Day ${dates.indexOf(day) + 1} 일정`}</h2>
+            <h2 className="dayplan-title">
+              {plan.title || `Day ${dates.indexOf(day) + 1}${cities.length ? ` · ${cities.join(' → ')}` : ' 일정'}`}
+            </h2>
             <button type="button" className="icon-button" onClick={openEditor} aria-label="이 날 일정 편집">
               <img src={pencil} alt="" width={18} height={18} />
             </button>
           </div>
           <p className="dayplan-sub">
-            {formatMDW(day)} · {timezoneLine(dest)}
+            {formatMDW(day)}
+            {plan.title && cities.length ? ` · ${cities.join(' → ')}` : ''} · {timezoneLine(dest)}
           </p>
         </div>
 
@@ -121,13 +128,7 @@ export function ScheduleDay({ route }: { route: Extract<Route, { name: 'dayPlan'
 
       {list.length >= 2 && (
         <section className={`info-fold ${infoOpen ? 'is-open' : ''}`}>
-          <button
-            type="button"
-            className="info-fold-head"
-            aria-expanded={infoOpen}
-            aria-controls="move-memo"
-            onClick={() => setInfoOpen((v) => !v)}
-          >
+          <button type="button" className="info-fold-head" aria-expanded={infoOpen} aria-controls="move-memo" onClick={() => setInfoOpen((v) => !v)}>
             <img src={trainFront} alt="" width={20} height={20} />
             <span>
               {list[0].place} → {list[1].place} · 이동 메모
@@ -143,7 +144,7 @@ export function ScheduleDay({ route }: { route: Extract<Route, { name: 'dayPlan'
                   {a.note ? ` (${a.note})` : ''}
                 </p>
               ))}
-              <p className="info-fold-hint">이동 시간과 체크인 시각은 직접 확인해 주세요. 실제 교통 정보는 연결되어 있지 않아요.</p>
+              <p className="info-fold-hint">이동 경로와 시간은 아래 '지도에서 오늘의 동선 보기'에서 확인할 수 있어요.</p>
             </div>
           )}
         </section>
@@ -185,3 +186,4 @@ export function ScheduleDay({ route }: { route: Extract<Route, { name: 'dayPlan'
     </ScreenShell>
   );
 }
+

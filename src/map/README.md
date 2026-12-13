@@ -4,8 +4,8 @@
 화면과 기능 코드는 어느 공급자인지 몰라도 되도록 `core`가 감춰 줍니다.
 
 - **core (완성)**: 공통 타입, 공급자 고르기, SDK 로딩, 지도 표시(`MapView`), 공통 마커와 선
-- **route (팀원 A)**: 여행 동선 표시
-- **place (팀원 B)**: 장소 검색, 위치 선택, 저장
+- **route (완성)**: 여행 동선 표시 — `RouteMap`, `useRoute` (백엔드 `POST /api/routes`)
+- **place (완성)**: 장소 검색 — `PlaceSearchBox` (카카오 · 구글 `PlaceSearcher`)
 
 ## 1. 시작하기
 
@@ -37,8 +37,10 @@ src/map/
 ├─ engines/
 │  ├─ google/googleEngine.ts   구글: 지도 · 마커 · 선 · 클릭
 │  └─ kakao/kakaoEngine.ts     카카오: 지도 · 마커 · 선 · 클릭 (zoom ↔ level 변환)
-├─ route/                   (팀원 A가 만듦)
-└─ place/                   (팀원 B가 만듦)
+│  ├─ google/search.ts         구글 장소 검색 (Places API New) · 좌표→주소 (Geocoding)
+│  └─ kakao/search.ts          카카오 장소 검색 · 좌표→주소 (SDK services)
+├─ route/                   RouteMap · useRoute · 거리/시간 표시 (format.ts)
+└─ place/                   PlaceSearchBox
 ```
 
 ### 지켜야 할 규칙
@@ -81,12 +83,21 @@ const markers: MapMarker[] = places.map((p, i) => ({
 | `polylines` | 선 목록. `dashed`는 점선 (대략적인 동선) |
 | `fitToContent` | 마커와 선이 바뀔 때마다 전부 보이게 맞춤 |
 | `onMapClick` | 지도 빈 곳 클릭 좌표 |
-| `onReady` | `MapHandle`(이동 `setCenter`, 맞추기 `fitBounds`, 원본 `native`) |
+| `onReady` | `MapHandle`(이동 `setCenter`, 맞추기 `fitBounds`, 보이는 영역 `getBounds`, 멈춤 알림 `onIdle`, 원본 `native`) |
 | `children` | 지도 위에 겹쳐 올릴 요소 (검색창, 버튼 등) |
 
 **주의:** `markers`나 `polylines` 배열을 매 렌더마다 새로 만들면 매번 다시 그립니다. `useMemo`로 만들어 주세요.
 
-## 4. 팀원별 할 일
+## 4. 동선 · 장소 (구현됨)
+
+- 화면: Mobile 10 일정 추가의 "장소 / 활동" 칸 = `PlaceSearchBox`, Mobile 12 날짜별 일정의 "오늘의 동선" = `RouteMap` + `useRoute`
+- 고른 장소는 `Activity.location`(`Place`)에 담긴다. 백엔드 여행 API 를 연결하면 `ScheduleDTO.place` 로 보내고,
+  `TripService.savePlace` 가 `tbl_place`(google_place_id · kakao_place_id)에 저장하거나 기존 id 를 연결한다.
+  그래서 `tbl_place` 컬럼 변경과 `POST /api/places` 는 하지 않았다.
+- 백엔드 키 (`application.yaml`): `google.maps.api-key`(Routes API) · `kakao.rest-key`(카카오모빌리티) · `tmap.app-key`(TMAP 보행자, 선택)
+  키가 없거나 공급자 호출이 실패한 구간은 직선(`approximate: true`)으로 온다. 한국 대중교통은 항상 직선.
+
+## 4-1. 처음 역할 분담 (참고)
 
 ### 팀원 A — 동선 (`route/`)
 
@@ -115,3 +126,10 @@ const markers: MapMarker[] = places.map((p, i) => ({
 - **구글은 한국에서 자동차·도보 길찾기를 지원하지 않습니다.** 그래서 한국 경로는 카카오모빌리티와 TMAP을 씁니다.
 - 공급자마다 데이터 사용 약관이 있으니, **한 지역의 지도·검색은 같은 공급자**로 맞춥니다. 한국 경로처럼 다른 공급자의 결과를 그려야 하면 약관을 먼저 확인합니다.
 - 구글 지도는 사용량에 따라 요금이 나옵니다. 개발 중에는 콘솔에서 일일 사용량 상한을 걸어 두세요.
+
+## 지도에서 장소 고르기 (place/PlacePicker)
+
+- `PlacePicker` — 검색 + 지도 탭(주소 변환)으로 장소 하나를 고른다. 시트 틀은 화면이 `BottomSheet` 로 감싼다.
+- 지도 중심: 그날 앞선 일정의 장소 → 이전 날 마지막 장소 → 여행지 기본 중심(`Destination.center`, lib/destinations.ts)
+- `cityOf(address)` · `citiesOnTheWay(addresses)` — 주소에서 도시 이름을 어림해 "Day 2 · 후쿠오카 → 교토" 를 만든다.
+- 동선 구간(`RouteLeg`)의 `interCity` 는 30km 넘는 도시 간 이동, `mode` 는 실제로 쓴 수단(해외 도보 → 대중교통).

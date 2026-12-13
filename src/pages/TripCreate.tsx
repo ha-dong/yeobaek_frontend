@@ -14,12 +14,13 @@ import {
   weekday,
 } from '../lib/dates';
 import {
-  customDestination,
-  DEPARTURE_COUNTRIES,
+  departureCountries,
   Destination,
-  DESTINATIONS,
+  destinationLabel,
+  pickable,
   Region,
   RELATIONS,
+  useDestinations,
 } from '../lib/destinations';
 import { Route, useNav } from '../lib/navigation';
 import { getSessionUser } from '../lib/session';
@@ -31,13 +32,14 @@ const MAX_NIGHTS = 30;
 /** Mobile 09 New Plan · 목적지와 날짜 (1 / 2) */
 export function TripCreate({ route }: { route: Extract<Route, { name: 'newTrip' }> }) {
   const { back, push, reset, canGoBack } = useNav();
-  const { draft, updateDraft, startNewTrip } = useTrips();
+  const { draft, updateDraft, startNewTrip, commitBasics } = useTrips();
   const [fallback] = useState(emptyTrip);
   const trip = draft ?? fallback;
   useEffect(() => {
     if (!draft) startNewTrip();
   }, [draft, startNewTrip]);
   const me = getSessionUser()?.name ?? '나';
+  const { list: destinations } = useDestinations();
 
   const initialMonth = useMemo(() => {
     const base = trip.startDate ? fromISO(trip.startDate) : new Date();
@@ -50,12 +52,14 @@ export function TripCreate({ route }: { route: Extract<Route, { name: 'newTrip' 
   const [companionsOpen, setCompanionsOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [pendingDrop, setPendingDrop] = useState<number | null>(null);
+  const [committing, setCommitting] = useState(false);
+  const [commitError, setCommitError] = useState<string | null>(null);
 
   const today = todayISO();
   const { startDate, endDate, destination, region } = trip;
 
   const errors = {
-    destination: destination ? null : '여행할 지역을 선택해 주세요.',
+    destination: destination ? null : region === 'domestic' ? '여행할 도시를 선택해 주세요.' : '여행할 나라를 선택해 주세요.',
     dates: !startDate ? '여행 날짜를 선택해 주세요.' : !endDate ? '여행 마지막 날짜를 선택해 주세요.' : null,
     companions: trip.companions.some((c) => !c.name.trim()) ? '동행자 이름을 모두 입력해 주세요.' : null,
   };
@@ -81,11 +85,21 @@ export function TripCreate({ route }: { route: Extract<Route, { name: 'newTrip' 
       setPendingDrop(dropped);
       return;
     }
-    proceed();
+    void proceed();
   };
 
-  const proceed = () => {
+  // 나라 · 날짜를 정한 이때 서버에 여행을 만든다 (이미 있으면 바뀐 부분을 저장). 그 뒤로는 자동 저장
+  const proceed = async () => {
     setPendingDrop(null);
+    if (committing) return;
+    setCommitting(true);
+    setCommitError(null);
+    const result = await commitBasics();
+    setCommitting(false);
+    if (!result.ok) {
+      setCommitError(result.message);
+      return;
+    }
     if (route.returnTo === 'itinerary') back();
     else push({ name: 'itinerary' });
   };
@@ -133,10 +147,14 @@ export function TripCreate({ route }: { route: Extract<Route, { name: 'newTrip' 
         <img src={mapPin22} alt="" width={22} height={22} />
         <button type="button" className="destination-text" onClick={() => setPickerOpen(true)}>
           <span className="destination-name">
-            {destination ? `${destination.city} · ${destination.country}` : '여행지를 선택해 주세요'}
+            {destination ? destinationLabel(destination) : region === 'domestic' ? '여행할 도시를 선택해 주세요' : '여행할 나라를 선택해 주세요'}
           </span>
           <span className="destination-tagline">
-            {destination ? destination.tagline : '검색해서 가고 싶은 곳을 골라요'}
+            {destination
+              ? destination.tagline
+              : region === 'domestic'
+                ? '국내는 도시를 고르고, 가게 · 장소는 일정에서 골라요'
+                : '해외는 나라만 정하고, 도시 · 장소는 일정에서 자유롭게'}
           </span>
         </button>
         <button type="button" className="icon-button" aria-label="여행지 검색" onClick={() => setPickerOpen(true)}>
@@ -226,9 +244,9 @@ export function TripCreate({ route }: { route: Extract<Route, { name: 'newTrip' 
               onChange={(e) => updateDraft({ departureCountry: e.target.value })}
               aria-label="출발 국가"
             >
-              {DEPARTURE_COUNTRIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+              {departureCountries(destinations).map((c) => (
+                <option key={c.id} value={c.city}>
+                  {c.city}
                 </option>
               ))}
             </select>
@@ -255,8 +273,10 @@ export function TripCreate({ route }: { route: Extract<Route, { name: 'newTrip' 
         <FormAlert>입력하지 않은 항목이 있어요. 표시된 부분을 확인해 주세요.</FormAlert>
       )}
 
-      <button type="button" className="btn-primary" onClick={goNext}>
-        {route.returnTo === 'itinerary' ? '변경 내용 적용하기' : '일정 직접 추가하기'}
+      {commitError && <FormAlert>{commitError}</FormAlert>}
+
+      <button type="button" className="btn-primary" onClick={goNext} disabled={committing} aria-busy={committing || undefined}>
+        {committing ? '저장하는 중…' : route.returnTo === 'itinerary' ? '변경 내용 적용하기' : '일정 직접 추가하기'}
       </button>
 
       {pickerOpen && (
@@ -289,7 +309,7 @@ export function TripCreate({ route }: { route: Extract<Route, { name: 'newTrip' 
           message={`새 기간 밖의 날짜에 작성한 일정 ${pendingDrop}개는 저장할 때 삭제돼요. 계속할까요?`}
           confirmLabel="계속하기"
           onCancel={() => setPendingDrop(null)}
-          onConfirm={proceed}
+          onConfirm={() => void proceed()}
         />
       )}
     </ScreenShell>
@@ -331,24 +351,25 @@ function DestinationPicker({
   onClose: () => void;
   onSelect: (d: Destination) => void;
 }) {
+  const { list: all, loaded, error, reload } = useDestinations();
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<Region>(region);
   const q = query.trim();
-  const list = DESTINATIONS.filter(
-    (d) => (q ? true : d.region === tab) && (!q || `${d.city}${d.country}`.includes(q)),
+  const list = (q ? [...pickable(all, 'domestic'), ...pickable(all, 'overseas')] : pickable(all, tab)).filter(
+    (d) => !q || `${d.city}${d.country}`.includes(q),
   );
 
   return (
-    <BottomSheet title="여행지 검색" onClose={onClose}>
+    <BottomSheet title={tab === 'domestic' ? '여행할 도시' : '여행할 나라'} onClose={onClose}>
       <div className="field">
         <label className="field-label" htmlFor="destination-search">
-          도시 또는 나라 이름
+          국내 도시 또는 나라 이름
         </label>
         <div className="field-input">
           <input
             id="destination-search"
             type="search"
-            placeholder="예) 도쿄, 제주"
+            placeholder="예) 제주, 일본"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -365,7 +386,7 @@ function DestinationPicker({
               className={`chip ${tab === r ? 'chip-solid' : ''}`}
               onClick={() => setTab(r)}
             >
-              {r === 'domestic' ? '국내' : '해외'}
+              {r === 'domestic' ? '국내 도시' : '해외 나라'}
             </button>
           ))}
         </div>
@@ -379,27 +400,29 @@ function DestinationPicker({
               aria-pressed={selectedId === d.id}
               onClick={() => onSelect(d)}
             >
-              <strong>
-                {d.city} · {d.country}
-              </strong>
+              <strong>{destinationLabel(d)}</strong>
               <span>{d.tagline}</span>
             </button>
           </li>
         ))}
-        {q && (
-          <li>
-            <button
-              type="button"
-              className="destination-option destination-custom"
-              onClick={() => onSelect(customDestination(q, tab))}
-            >
-              <strong>‘{q}’(으)로 직접 정하기</strong>
-              <span>목록에 없는 곳도 여행지로 쓸 수 있어요</span>
-            </button>
-          </li>
+        {list.length === 0 && (
+          <li className="sheet-note">‘{q}’와(과) 맞는 곳이 없어요. 해외라면 ‘기타’를 고르고 일정에서 장소를 직접 골라 주세요.</li>
         )}
       </ul>
-      <p className="sheet-note">데모용 여행지 목록이에요. 실제 장소 검색은 연결되어 있지 않아요.</p>
+      {!loaded && error ? (
+        <p className="sheet-note" role="alert">
+          {error}{' '}
+          <button type="button" className="link-button" onClick={reload}>
+            다시 불러오기
+          </button>
+        </p>
+      ) : (
+        <p className="sheet-note">
+          {tab === 'domestic' && !q
+            ? '가게 · 관광지 같은 실제 장소는 일정을 추가할 때 지도에서 골라요.'
+            : '해외는 나라만 정해요. 후쿠오카 → 교토처럼 도시는 일정에서 자유롭게 옮겨 다닐 수 있어요.'}
+        </p>
+      )}
     </BottomSheet>
   );
 }

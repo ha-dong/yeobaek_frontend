@@ -1,5 +1,5 @@
 /** Mobile 11~22에서 여행 정보를 같은 형식으로 보여 주기 위한 도우미 */
-import type { Destination } from '../lib/destinations';
+import { timezoneOf, type Destination } from '../lib/destinations';
 import { nightsDays } from '../lib/dates';
 import { getSessionUser } from '../lib/session';
 import { peopleCount, Trip } from '../lib/tripStore';
@@ -43,16 +43,5 @@ export function DestinationThumb({ destination, className }: { destination: Dest
 
 /** 여행지 시간대 안내 (Figma Mobile 12: "현지 JST · 한국과 같은 UTC+9") */
 export function timezoneLine(destination: Destination | null): string {
-  const map: Record<string, string> = {
-    tokyo: '현지 JST · 한국과 같은 UTC+9',
-    osaka: '현지 JST · 한국과 같은 UTC+9',
-    fukuoka: '현지 JST · 한국과 같은 UTC+9',
-    taipei: '현지 CST · 한국보다 1시간 느림',
-    danang: '현지 ICT · 한국보다 2시간 느림',
-    bangkok: '현지 ICT · 한국보다 2시간 느림',
-    paris: '현지 CET · 한국보다 8시간 느림(서머타임 7시간)',
-  };
-  if (!destination) return '현지 시간';
-  if (destination.region === 'domestic') return '한국 시간';
-  return map[destination.id] ?? '현지 시간 · 시차는 직접 확인해 주세요';
+  return timezoneOf(destination);
 }

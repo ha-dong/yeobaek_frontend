@@ -14,6 +14,12 @@ export interface LatLng {
   lng: number;
 }
 
+/** 지도에 보이는 사각형 영역 (남서 · 북동 모서리) */
+export interface LatLngBounds {
+  sw: LatLng;
+  ne: LatLng;
+}
+
 /**
  * 장소 — 백엔드 tbl_place 와 같은 모양
  * 같은 장소라도 공급자마다 id 가 다르므로 provider + providerPlaceId 로 구분한다.
@@ -35,6 +41,10 @@ export interface MapMarker {
   position: LatLng;
   /** 마커 안 글자 (동선 순서 번호 '1', '2' 등). 없으면 점 모양 */
   label?: string;
+  /** 점 오른쪽에 붙는 이름표 (예: 모임 '라멘 같이 먹어요 · 3/6명'). 없으면 점만 */
+  text?: string;
+  /** 흐리게 (예: 모집 마감된 모임) */
+  dimmed?: boolean;
   /** 마우스를 올렸을 때 · 스크린리더용 이름 */
   title?: string;
   /** 'brand'(기본) · 'accent' · 'muted' 또는 #rrggbb */
@@ -70,6 +80,10 @@ export interface MapHandle {
   setMarkers(markers: MapMarker[]): void;
   /** 선 전체를 이 목록으로 바꾼다 */
   setPolylines(lines: MapPolyline[]): void;
+  /** 지금 보이는 영역 (지도가 아직 그려지기 전이면 null) */
+  getBounds(): LatLngBounds | null;
+  /** 이동 · 확대가 끝나 지도가 멈췄을 때. 해제 함수를 돌려준다 */
+  onIdle(listener: () => void): () => void;
   /** 지도 빈 곳 클릭. 해제 함수를 돌려준다 */
   onClick(listener: (at: LatLng) => void): () => void;
   /** 지도 영역 크기가 바뀌었을 때 다시 그리기 */
@@ -94,11 +108,16 @@ export interface MapEngine {
 // 아래는 기능 모듈이 구현할 자리 (core 에서는 타입만 정한다)
 // ---------------------------------------------------------------------------
 
+export interface SearchOptions {
+  /** 이 나라(ISO alpha-2, 예: JP) 안의 결과만. 'ZZ'(기타) 이거나 없으면 제한 없음 */
+  country?: string;
+}
+
 /** 팀원 B — 장소 검색 · 주소 변환 (engines/{google,kakao}/search.ts 에 구현) */
 export interface PlaceSearcher {
   readonly provider: MapProviderId;
   /** 장소 이름 · 주소로 검색 (near 가 있으면 그 주변 우선) */
-  search(query: string, near?: LatLng): Promise<Place[]>;
+  search(query: string, near?: LatLng, options?: SearchOptions): Promise<Place[]>;
   /** 좌표 → 주소 (지도를 눌러 위치를 고를 때) */
   reverseGeocode(at: LatLng): Promise<Place | null>;
 }
@@ -112,6 +131,14 @@ export interface RouteLeg {
   distanceM: number;
   durationSec: number;
   path: LatLng[];
+  /** 이 구간만 직선으로 이었으면 true */
+  approximate?: boolean;
+  /** 이 구간을 계산한 곳: google · kakao · tmap · straight */
+  provider?: string;
+  /** 이 구간에 쓴 수단 (도시 간 이동이면 요청한 수단과 다를 수 있다: 도보 → 대중교통) */
+  mode?: RouteMode;
+  /** 두 곳이 30km 넘게 떨어진 '도시 간 이동' 구간 */
+  interCity?: boolean;
 }
 
 export interface RouteResult {
@@ -122,4 +149,6 @@ export interface RouteResult {
   legs: RouteLeg[];
   /** 실제 경로를 못 받아 직선으로 이었으면 true → 점선 + "대략적인 동선" 표시 */
   approximate: boolean;
+  /** 경로를 계산한 곳: google · kakao · tmap · straight(전부 직선) */
+  provider?: string;
 }

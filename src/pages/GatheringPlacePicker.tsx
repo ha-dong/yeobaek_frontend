@@ -2,7 +2,7 @@
 //  순서: 지도를 움직여 가운데 핀을 맞춤 → "선택 완료" → "장소명" 입력 (예: 난바역 3번 출구) → "모임 장소 등록" → 모임 만들기의 "모이는 위치" 에 들어감
 import { useRef, useState } from 'react';
 import { BottomSheet } from '../components/TripParts'; // 장소명 입력 시트 (아래에서 올라오는 창, 다른 화면과 같은 모양)
-import { locate } from '../components/icons'; // 현위치 아이콘
+import { locate, search } from '../components/icons'; // 현위치 아이콘 · //추가 search = 제목 오른쪽 돋보기
 import { useAppState } from '../lib/appState'; // showToast (위치 권한 거절 안내)
 import { MapView, PlaceSearchBox, type LatLng, type MapHandle, type Place, type PlaceSearcher } from '../map'; // 지도 모듈은 index.ts 에서만 import (가이드 규칙)
 
@@ -25,6 +25,8 @@ export function GatheringPlacePicker({ provider, searcher, initial, onDone, onCl
   const [checking, setChecking] = useState(false); // 선택 완료 후 주소 찾는 중 → 버튼 글자 "주소 확인 중…"
   const [chosen, setChosen] = useState<Place | null>(null); // 선택 완료로 고른 곳 → 값이 있으면 장소명 시트가 열림
   const [name, setName] = useState(''); // 장소명 입력 칸 → "모이는 위치" 에 들어갈 글자
+  const [query, setQuery] = useState(''); // 검색칸 글자
+  const [searchOpen, setSearchOpen] = useState(false); // //추가 돋보기를 눌러 검색칸을 펼쳤는지 (평소엔 접어서 지도를 크게)
 
   const moveTo = (at: LatLng, zoom?: number) => map.current?.setCenter(at, zoom); // 지도를 옮기면 가운데 핀이 그 자리를 가리킴
 
@@ -85,19 +87,41 @@ export function GatheringPlacePicker({ provider, searcher, initial, onDone, onCl
         <button type="button" className="place-full-close" onClick={onClose} aria-label="닫기">
           ×
         </button>
-        <h2 id="place-full-title" className="place-full-title">
-          여행자들과 만나서
-          <br />
-          함께 모일 장소를 선택해 주세요.
-        </h2>
-        <PlaceSearchBox
-          searcher={searcher}
-          disabled={!ready}
-          onSelect={(p) => { // 검색 결과를 누르면 → 그곳으로 지도 이동 + 이름 기억
-            searched.current = p;
-            moveTo(p, 17);
-          }}
-        />
+        <div className="place-full-titlebar">{/* //추가 왼쪽 제목 · 오른쪽 돋보기 "만날 장소 검색" */}
+          <h2 id="place-full-title" className="place-full-title">
+            새로운 인연을 만나{/* //수정 "여행자들과 만나서" → "새로운 인연을 만나" */}
+            <br />
+            함께 할 장소를 골라요{/* //수정 "함께 모일 장소를 선택해 주세요." → "함께 할 장소를 골라요" */}
+          </h2>
+          <button
+            type="button"
+            className={`place-search-toggle ${searchOpen ? 'is-on' : ''}`}
+            onClick={() => setSearchOpen((v) => !v)} // 누를 때마다 검색칸 펼치기 / 접기
+            aria-expanded={searchOpen}
+            aria-controls="gathering-place-search"
+          >
+            <img src={search} alt="" width={26} height={26} />
+            <span>만날 장소 검색</span>
+          </button>
+        </div>
+        {searchOpen && ( // //수정 검색칸은 돋보기를 눌렀을 때만 (전에는 항상 보였음)
+          <PlaceSearchBox
+            id="gathering-place-search"
+            provider={provider}
+            value={query}
+            location={searched.current ?? undefined}
+            near={initial ?? undefined}
+            autoFocus // //추가 펼치자마자 바로 입력
+            placeholder="만날 장소 검색" // //수정 "🔍 장소 이름으로 검색" → "만날 장소 검색" (돋보기는 위 버튼에)
+            onChange={(text, p) => { // 검색 결과를 누르면 → 그곳으로 지도 이동 + 이름 기억
+              setQuery(text);
+              if (!p) return;
+              searched.current = p;
+              moveTo(p, 17);
+              setSearchOpen(false); // //추가 고르면 검색칸을 접어 지도를 다시 크게
+            }}
+          />
+        )}
       </div>
 
       <MapView

@@ -1,21 +1,32 @@
-// useEffect: "화면이 그려진 뒤에 할 일"(여기서는 서버에서 모임 목록 받기)을 등록하는 도구
-import { PointerEvent, useEffect, useRef, useState } from 'react';
-// 서버에서 모임 목록을 받는 함수(fetchTogethers)와, 서버 모양 → 화면 모양 번역기(toGathering)
-import { fetchTogethers, SERVER_PREFIX, toGathering } from '../api/together'; // SERVER_PREFIX = 'srv-' + 번호로 참여 중 id 만들기
+import { PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  fetchTogethersInBounds,
+  fetchTogethersWithoutPlace,
+  SERVER_PREFIX,
+  toGathering,
+  type ServerTogether,
+} from '../api/together';
 import { ScreenShell } from '../components/ScreenShell';
 import { BellButton, BottomNav, BottomSheet } from '../components/TripParts';
-import { MiniMap, Switch } from '../components/WorldParts';
-import { clover, flag, mapPin22, sliders, sparkles } from '../components/icons';
+import { Switch } from '../components/WorldParts';
+import { clover, flag, locate, mapPin22, sliders, sparkles } from '../components/icons';
 import { useAppState } from '../lib/appState';
 import { formatMDW } from '../lib/dates';
 import { Route, useNav } from '../lib/navigation';
-// [지도 시작] 카카오api 넣어야함 : 지도 모듈은 src/map/index.ts 에서만 import (가이드 규칙)
-// import { PlacesMap, providerForRegion } from '../map';
-// [지도 끝]
-// 로그인할 때 저장해 둔 내 정보(회원 번호 id 포함)를 꺼내는 함수 → "모임장이 나인지" 판단용
 import { getSessionUser } from '../lib/session';
 import { tripDates, useTrips } from '../lib/tripStore';
 import { Gathering, useWorld } from '../lib/worldStore';
+import {
+  cityOf,
+  DEFAULT_CENTER,
+  isInKorea,
+  MapView,
+  searcherFor,
+  type LatLng,
+  type MapHandle,
+  type MapMarker,
+  type MapProviderId,
+} from '../map';
 import { Chatbot } from './Chatbot';
 
 type Filter = 'all' | 'dining' | 'sightseeing';
@@ -27,50 +38,264 @@ const FILTERS: { key: Filter; label: string }[] = [
 
 export const KIND_LABEL = { dining: '식사', sightseeing: '관광지' } as const;
 
-/** Mobile 16 Connections · 지금의 인연 */
+/** 처음 보여 줄 확대 정도 (동네가 보이는 정도) */
+const START_ZOOM = 14;
+/** 지도를 멈춘 뒤 이만큼 기다렸다가 모임을 불러온다 (연속으로 움직일 때 요청을 몰아서) */
+const IDLE_DEBOUNCE_MS = 300;
+/** 서버가 한 번에 보여 주는 영역 한계 (위도 · 경도 차, 백엔드 TogetherService.MAX_SPAN_DEG 와 같게) */
+const MAX_SPAN_DEG = 10;
+/** 지도 중심이 이만큼(m) 넘게 움직였을 때만 지역 이름을 다시 찾는다 */
+const AREA_REFRESH_M = 2_000;
+/** 마커 이름표 색 (식사 · 관광지) */
+const KIND_COLOR = { dining: '#d9632b', sightseeing: '#244790' } as const;
+const ME_COLOR = '#16a34a';
+
+type LoadState = 'idle' | 'loading' | 'error' | 'too-wide';
+/** 모임 목록 슬라이드: 닫힘(손잡이만) · 일부 · 펼침 */
+type PanelState = 'closed' | 'peek' | 'expanded';
+/** 슬라이드 높이 애니메이션 시간 (css .conn-stage .gathering-panel transition 과 같게) */
+const PANEL_MOTION_MS = 260;
+
+interface View {
+  provider: MapProviderId;
+  center: LatLng;
+  zoom: number;
+}
+
+/** 브라우저 위치 (실패하면 null). 위치는 이 화면에서만 쓰고 서버로 보내지 않는다 */
+function currentPosition(timeoutMs = 8000): Promise<LatLng | null> {
+  if (!navigator.geolocation) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      () => resolve(null),
+      { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 5 * 60_000 },
+    );
+  });
+}
+
+/** 두 지점 사이 거리 (m, 대략) */
+function distanceM(a: LatLng, b: LatLng): number {
+  const R = 6_371_000;
+  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+  const h =
+    Math.sin(dLat / 2) ** 2 + Math.cos((a.lat * Math.PI) / 180) * Math.cos((b.lat * Math.PI) / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+const providerFor = (at: LatLng): MapProviderId => (isInKorea(at) ? 'kakao' : 'google');
+
+/**
+ * Mobile 16 Connections · 지금의 인연
+ *  - 지도는 내 위치에서 시작 (위치를 못 받으면 여행지 → 서울)
+ *  - 지도를 멈출 때마다 보이는 영역 안의 모임을 서버에서 받아 장소에 마커로 찍는다 (다른 지역도 옮겨 보면 보인다)
+ *  - 장소를 지도에서 고르지 않은 모임은 목록 아래 '장소 미정' 묶음으로 따로 보여 준다
+ *  - 한국 = 카카오 지도, 해외 = 구글 지도. 다른 쪽 지역으로 옮기면 지도 바꾸기 버튼을 띄운다
+ */
 export function MapPage({ route }: { route: Extract<Route, { name: 'connections' }> }) {
   const { push, replace } = useNav();
   const { showToast } = useAppState();
   const { trips } = useTrips();
-  // putServerGatherings: 서버에서 받은 목록을 저장소(worldStore)에 넣는 함수
-  const { gatherings, isJoined, memberCount, putServerGatherings } = useWorld();
+  const { isJoined, memberCount, putServerGatherings } = useWorld();
   const [filter, setFilter] = useState<Filter>('all');
   const [selected, setSelected] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
   const [joinedOnly, setJoinedOnly] = useState(false);
-  // 지도 위에 얹힌 모임 목록: 접힘(카드 하나 보임) ↔ 펼침(목록 위주)
-  const [expanded, setExpanded] = useState(false);
+  // 지도 위에 얹힌 모임 목록: 닫힘(손잡이만) → 일부(카드 한두 개) → 펼침(목록 위주). 처음엔 지도만 보이게 닫힘
+  const [panel, setPanel] = useState<PanelState>('closed');
+  const expanded = panel === 'expanded';
   const drag = useRef<{ y: number; moved: boolean } | null>(null);
-  const area = trips[0]?.destination?.id === 'tokyo' || !trips[0] ? '시부야' : trips[0].destination?.city ?? '시부야';
+
+  // 지도 상태
+  const [view, setView] = useState<View | null>(null); // null = 내 위치를 찾는 중
+  const [handle, setHandle] = useState<MapHandle | null>(null);
+  const [me, setMe] = useState<LatLng | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [mismatch, setMismatch] = useState(false); // 지금 지도로 그릴 수 없는 지역을 보고 있음
+  const [area, setArea] = useState<string | null>(null);
+  const areaAt = useRef<LatLng | null>(null);
+
+  // 모임
+  const [inView, setInView] = useState<Gathering[]>([]);
+  const [noPlaceRaw, setNoPlaceRaw] = useState<ServerTogether[]>([]);
+  const [load, setLoad] = useState<LoadState>('idle');
+  const ticket = useRef(0);
+  const myId = useMemo(() => getSessionUser()?.id ?? null, []);
+  const noPlace = useMemo(() => noPlaceRaw.map((t) => toGathering(t, myId)), [noPlaceRaw, myId]);
 
   // 도우미 창이 열린 상태도 화면 기록에 남겨 새로고침·뒤로 가기 후에도 유지
   const assistantOpen = Boolean(route.assistant);
   const setAssistant = (open: boolean) => replace({ name: 'connections', assistant: open || undefined });
 
-  // 인연 화면에 들어오면 서버에서 모임 목록을 받아 저장소에 넣어요
-  //  비유: 가게 문을 열면(화면이 뜨면) 먼저 창고(서버)에 "오늘 모임 뭐 있어요?" 하고 물어보는 것.
-  //  - useEffect(할 일, [재료]) : 화면이 처음 뜰 때 한 번, 그리고 [재료]가 바뀔 때만 다시 실행
-  //    putServerGatherings 는 바뀌지 않는 함수라서 사실상 "화면이 뜰 때 한 번" 실행돼요
-  //  - .then(r => ...) : 서버 답이 오면 그때 실행할 일
-  //  - 실패하면(r.ok 가 false) 아무것도 안 해요 → 예시 모임만 보이고 화면은 그대로 동작
+  // 1. 시작 위치: 내 위치 → 여행지 → 서울
   useEffect(() => {
-    const myId = getSessionUser()?.id ?? null; // ?. : 로그인 정보가 없으면 오류 대신 undefined, ?? null : 그러면 null
-    fetchTogethers().then((r) => {
-      // filter: 끝난(ended) 모임은 목록에서 빼요 / map: 하나씩 화면 모양으로 번역
-      if (!r.ok) return; // 실패(서버 꺼짐 등)면 예시 모임만 보여 줌
-      const open = r.list.filter((t) => t.togetherStatus !== 'ended'); // 끝난 모임은 목록에서 빼기 (기존과 같음)
-      putServerGatherings(
-        open.map((t) => toGathering(t, myId)),
-        open.filter((t) => t.joined).map((t) => `${SERVER_PREFIX}${t.id}`), // 서버가 준 joined → 카드 "참여 중" · "참여한 모임만 보기" 가 새로고침 뒤에도 맞음
-      );
+    let alive = true;
+    currentPosition().then((pos) => {
+      if (!alive) return;
+      const fallback = trips[0]?.destination?.center ?? DEFAULT_CENTER.kakao;
+      const center = pos ?? fallback;
+      setMe(pos);
+      setView({ provider: providerFor(center), center, zoom: START_ZOOM });
+      if (!pos) showToast('현재 위치를 쓸 수 없어 기본 위치에서 시작해요. 지도를 옮겨 모임을 찾아보세요.');
     });
-  }, [putServerGatherings]);
+    return () => {
+      alive = false;
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const list = gatherings.filter((g) => (filter === 'all' || g.kind === filter) && (!joinedOnly || isJoined(g.id)));
+  // 2. 받은 모임을 저장소에도 넣는다 (상세 · 대화 화면이 같은 모임을 찾을 수 있게, 참여 중 표시도 서버 값으로)
+  const lastMapList = useRef<ServerTogether[]>([]);
+  const noPlaceRef = useRef<ServerTogether[]>([]);
+  const store = useCallback(
+    (mapList: ServerTogether[]) => {
+      lastMapList.current = mapList;
+      setInView(mapList.map((t) => toGathering(t, myId)));
+      const all = [...mapList, ...noPlaceRef.current];
+      putServerGatherings(
+        all.map((t) => toGathering(t, myId)),
+        all.filter((t) => t.joined).map((t) => `${SERVER_PREFIX}${t.id}`),
+      );
+    },
+    [myId, putServerGatherings],
+  );
+  const storeRef = useRef(store);
+  storeRef.current = store;
+
+  // 3. 장소 미정 모임 (지도와 상관없이 한 번)
+  useEffect(() => {
+    fetchTogethersWithoutPlace().then((r) => {
+      if (!r.ok) return;
+      noPlaceRef.current = r.list;
+      setNoPlaceRaw(r.list);
+      storeRef.current(lastMapList.current);
+    });
+  }, []);
+
+  // 4. 지도가 멈출 때마다: 보이는 영역의 모임 불러오기 · 지도 종류 확인 · 지역 이름
+  const refresh = useCallback(
+    (h: MapHandle) => {
+      const bounds = h.getBounds();
+      if (!bounds) return;
+      const center = h.getCenter();
+      setMismatch(h.provider === 'kakao' ? !isInKorea(center) : isInKorea(center));
+
+      if (!areaAt.current || distanceM(areaAt.current, center) > AREA_REFRESH_M) {
+        areaAt.current = center;
+        searcherFor(h.provider)
+          .reverseGeocode(center)
+          .then((p) => {
+            const name = cityOf(p?.address);
+            if (name) setArea(name);
+          })
+          .catch(() => undefined);
+      }
+
+      if (bounds.ne.lat - bounds.sw.lat > MAX_SPAN_DEG || bounds.ne.lng - bounds.sw.lng > MAX_SPAN_DEG) {
+        ticket.current++;
+        setLoad('too-wide');
+        storeRef.current([]);
+        return;
+      }
+      const mine = ++ticket.current;
+      setLoad('loading');
+      fetchTogethersInBounds(bounds).then((r) => {
+        if (mine !== ticket.current) return; // 그사이 지도를 또 움직였으면 버린다
+        if (!r.ok) {
+          setLoad('error');
+          return;
+        }
+        setLoad('idle');
+        storeRef.current(r.list);
+      });
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (!handle) return undefined;
+    let timer: number | undefined;
+    const off = handle.onIdle(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => refresh(handle), IDLE_DEBOUNCE_MS);
+    });
+    refresh(handle); // 처음 그려진 영역
+    return () => {
+      window.clearTimeout(timer);
+      off();
+    };
+  }, [handle, refresh]);
+
+  const switchProvider = () => {
+    if (!handle) return;
+    const center = handle.getCenter();
+    const zoom = handle.getZoom();
+    setHandle(null);
+    setMismatch(false);
+    setView({ provider: handle.provider === 'kakao' ? 'google' : 'kakao', center, zoom });
+  };
+
+  const locateMe = () => {
+    if (locating) return;
+    setLocating(true);
+    currentPosition().then((pos) => {
+      setLocating(false);
+      if (!pos) {
+        showToast('현재 위치를 찾지 못했어요. 위치 권한을 확인해 주세요.', 'error');
+        return;
+      }
+      setMe(pos);
+      if (handle && handle.provider !== providerFor(pos)) {
+        // 내 위치가 지금 지도로 그릴 수 없는 곳이면 지도를 바꿔서 연다
+        setHandle(null);
+        setView({ provider: providerFor(pos), center: pos, zoom: START_ZOOM });
+      } else {
+        handle?.setCenter(pos, START_ZOOM);
+      }
+    });
+  };
+
+  // 필터 · 마커는 목록이 바뀔 때만 다시 만든다 (지도 마커를 매번 새로 그리지 않게)
+  const list = useMemo(
+    () => inView.filter((g) => (filter === 'all' || g.kind === filter) && (!joinedOnly || isJoined(g.id))),
+    [inView, filter, joinedOnly, isJoined],
+  );
+  const placeless = useMemo(
+    () => noPlace.filter((g) => (filter === 'all' || g.kind === filter) && (!joinedOnly || isJoined(g.id))),
+    [noPlace, filter, joinedOnly, isJoined],
+  );
 
   const open = (g: Gathering) => push({ name: 'gathering', id: g.id });
+  // 마커를 누르면: 슬라이드가 닫혀 있으면 올리고, 그 모임 카드를 보여 준다
+  const select = useCallback((id: string) => {
+    setSelected(id);
+    setPanel((p) => (p === 'closed' ? 'peek' : p));
+    // 슬라이드가 올라오는 애니메이션(0.25초) 뒤에 카드 위치로 스크롤
+    window.setTimeout(() => {
+      document.getElementById(`gcard-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, PANEL_MOTION_MS);
+  }, []);
 
-  // 손잡이를 위아래로 밀면 펼치고 접기, 그냥 누르면 토글
+  const markers = useMemo<MapMarker[]>(
+    () => [
+      ...list
+        .filter((g) => g.position)
+        .map((g) => ({
+          id: g.id,
+          position: g.position!,
+          text: `${g.title.length > 10 ? `${g.title.slice(0, 10)}…` : g.title} · ${memberCount(g)}/${g.maxPeople}`,
+          title: `${KIND_LABEL[g.kind]} 모임 · ${g.title}`,
+          color: KIND_COLOR[g.kind],
+          selected: selected === g.id,
+          dimmed: g.status === 'close',
+          onClick: () => select(g.id),
+        })),
+      ...(me ? [{ id: 'me', position: me, title: '내 위치', color: ME_COLOR }] : []),
+    ],
+    [list, me, selected, memberCount, select],
+  );
+
+  // 손잡이: 위로 밀면 한 단계 올리고, 아래로 밀면 한 단계 내린다. 그냥 누르면 닫힘 ↔ 일부, 펼침 → 일부
   const onGripDown = (e: PointerEvent<HTMLButtonElement>) => {
     drag.current = { y: e.clientY, moved: false };
     e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -81,17 +306,25 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
     const dy = e.clientY - d.y;
     if (Math.abs(dy) > 24) {
       d.moved = true;
-      setExpanded(dy < 0);
+      setPanel((p) => (dy < 0 ? (p === 'closed' ? 'peek' : 'expanded') : p === 'expanded' ? 'peek' : 'closed'));
     }
   };
   const onGripUp = () => {
     const d = drag.current;
     drag.current = null;
-    if (d && !d.moved) setExpanded((v) => !v);
+    if (d && !d.moved) togglePanel();
   };
+  const togglePanel = () => setPanel((p) => (p === 'peek' ? 'closed' : 'peek'));
 
-  // 전체 화면 지도에서는 아래쪽이 목록에 가려지므로 핀을 지도 위쪽 부분에 모아 그린다
-  const fit = (y: number) => Math.round(y * 0.5 + 6);
+  const tripDay = (g: Gathering) => dayIndexOf(g, trips[0] ? tripDates(trips[0]) : []);
+  const loadText =
+    load === 'loading'
+      ? '모임을 찾는 중…'
+      : load === 'error'
+        ? '모임을 불러오지 못했어요. 지도를 조금 움직여 다시 시도해 주세요.'
+        : load === 'too-wide'
+          ? '지도를 조금 더 확대하면 모임이 보여요.'
+          : null;
 
   return (
     <ScreenShell
@@ -107,101 +340,113 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
       <div className="section-row conn-location">
         <span className="guidance-title">
           <img src={mapPin22} alt="" width={18} height={18} />
-          <strong>현재 {area} · 모임 장소 기준</strong>
+          <strong>{area ? `${area} · 지도에 보이는 모임` : '지도에 보이는 모임'}</strong>
         </span>
         <button type="button" className="icon-button" onClick={() => setSheet(true)} aria-label="모임 필터 설정">
           <img src={sliders} alt="" width={20} height={20} />
         </button>
       </div>
 
-      <div className={`conn-stage ${expanded ? 'is-expanded' : ''}`}>
-        {/* 아래 style: 목록 패널이 카카오·구글 로고, 핀, 도우미 버튼을 가리지 않게 패널 위까지만 지도 */}
-        {/* [지도 시작] 카카오api 넣어야함 : 켤 때 바로 아래 <MiniMap ...> 여는 태그를 이것으로 바꾸고, </MiniMap> 은 </PlacesMap> 으로
-        <PlacesMap
-          provider={providerForRegion(trips[0]?.destination?.region)}
-          items={list.map((g) => ({ key: g.id, title: g.title, placeId: g.placeId, selected: selected === g.id }))}
-          onSelect={(id) => {
-            setSelected(id);
-            document.getElementById(`gcard-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-          }}
-          style={{ position: 'absolute', inset: '0 0 calc(var(--panel-peek) + 10px)', height: 'auto' }}
-        >
-        [지도 끝] */}
-        <MiniMap
-          variant="full"
-          height="100%"
-          stops={[
-            ...list.map((g) => ({
-              id: g.id,
-              x: g.x,
-              y: fit(g.y),
-              label: `${g.title.length > 8 ? `${g.title.slice(0, 8)}…` : g.title} · ${memberCount(g)}/${g.maxPeople}`,
-              kind: 'gathering' as const,
-              active: selected === g.id,
-              onSelect: () => {
-                setSelected(g.id);
-                document.getElementById(`gcard-${g.id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-              },
-            })),
-            { id: 'me', x: 62, y: fit(40), label: '현재 위치(예시)', kind: 'me' as const },
-          ]}
-          labels={[
-            { x: 4, y: fit(4) + 6, text: '우다가와초' },
-            { x: 66, y: fit(76), text: '도겐자카' },
-            { x: 40, y: fit(58), text: '시부야역', tone: 'blue' },
-          ]}
-          onLocate={() => showToast('현재 위치는 위치 권한·지도 API 연결이 필요해요. 지금은 예시 지도예요.')}
-        >
-          {/* 지도 위에 떠 있는 필터 (지도 앱처럼) */}
-          <div className="conn-filter-float">
-            <div className="chip-row" role="tablist" aria-label="모임 종류">
-              {FILTERS.map((f) => (
-                <button
-                  key={f.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={filter === f.key}
-                  className={`chip ${filter === f.key ? 'chip-solid' : ''}`}
-                  onClick={() => setFilter(f.key)}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-            {/* Figma에 입구가 없어 따로 만든 버튼: 모임 만들기 (Mobile 18 두 번째 프레임) */}
-            <button type="button" className="chip chip-outline" onClick={() => push({ name: 'gatheringNew' })}>
-              + 모임 만들기
-            </button>
-          </div>
-          <button
-            type="button"
-            className="map-fab"
-            onClick={() => setAssistant(true)}
-            aria-label="여백 도우미(AI 챗봇 데모) 열기"
-            aria-haspopup="dialog"
+      <div className={`conn-stage is-${panel}${expanded ? ' is-expanded' : ''}`}>
+        {view ? (
+          <MapView
+            provider={view.provider}
+            center={view.center}
+            zoom={view.zoom}
+            markers={markers}
+            onMapClick={() => {
+              // 지도 빈 곳을 누르면 고른 모임을 풀고, 일부만 올라온 슬라이드는 다시 내린다
+              setSelected(null);
+              setPanel((p) => (p === 'peek' ? 'closed' : p));
+            }}
+            onReady={setHandle}
+            className="conn-map is-full"
           >
-            <img src={sparkles} alt="" width={24} height={24} />
-          </button>
-        </MiniMap>
+            {/* 지도 위에 떠 있는 필터 (지도 앱처럼) */}
+            <div className="conn-filter-float">
+              <div className="chip-row" role="tablist" aria-label="모임 종류">
+                {FILTERS.map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === f.key}
+                    className={`chip ${filter === f.key ? 'chip-solid' : ''}`}
+                    onClick={() => setFilter(f.key)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="chip chip-outline" onClick={() => push({ name: 'gatheringNew' })}>
+                + 모임 만들기
+              </button>
+            </div>
+
+            {(loadText || mismatch) && (
+              <div className="conn-map-notice" role="status">
+                {mismatch ? (
+                  <button type="button" className="conn-map-switch" onClick={switchProvider}>
+                    {view.provider === 'kakao' ? '이 지역은 구글 지도로 보기' : '카카오 지도로 보기'}
+                  </button>
+                ) : (
+                  <span>{loadText}</span>
+                )}
+              </div>
+            )}
+
+            <button type="button" className="conn-locate-fab" onClick={locateMe} disabled={locating} aria-label="내 위치로 이동">
+              <img src={locate} alt="" width={22} height={22} />
+            </button>
+            <button
+              type="button"
+              className="map-fab"
+              onClick={() => setAssistant(true)}
+              aria-label="여백 도우미(AI 챗봇 데모) 열기"
+              aria-haspopup="dialog"
+            >
+              <img src={sparkles} alt="" width={24} height={24} />
+            </button>
+          </MapView>
+        ) : (
+          <div className="map-view conn-map is-full">
+            <div className="map-view-status is-loading" role="status">
+              내 위치를 찾는 중…
+            </div>
+          </div>
+        )}
 
         <section className="gathering-panel" aria-label="모임 목록">
           <button
             type="button"
             className="panel-grip-button"
-            aria-expanded={expanded}
-            aria-label={expanded ? '모임 목록 접기' : '모임 목록 펼치기'}
+            aria-expanded={panel !== 'closed'}
+            aria-label={panel === 'closed' ? '모임 목록 열기' : panel === 'peek' ? '모임 목록 닫기' : '모임 목록 줄이기'}
             onPointerDown={onGripDown}
             onPointerMove={onGripMove}
             onPointerUp={onGripUp}
             onPointerCancel={() => (drag.current = null)}
+            onClick={(e) => {
+              // 키보드(Enter · Space)로 누른 경우
+              if (e.detail === 0) togglePanel();
+            }}
           >
             <span className="panel-grip" aria-hidden="true" />
             <span className="panel-count">
-              모임 {list.length}개 · {expanded ? '아래로 내려 지도 보기' : '위로 올려 목록 보기'}
+              지도의 모임 {list.length}개 · 장소 미정 {placeless.length}개 · {expanded ? '아래로 내려 지도 보기' : '위로 올려 목록 보기'}
             </span>
           </button>
-          <div className="gathering-scroll" tabIndex={0} aria-label={`모임 ${list.length}개 · 세로로 스크롤`}>
-            {list.length === 0 && <p className="empty-day">조건에 맞는 모임이 없어요.</p>}
+          <div
+            className="gathering-scroll"
+            tabIndex={0}
+            aria-label={`지도의 모임 ${list.length}개, 장소 미정 모임 ${placeless.length}개 · 세로로 스크롤`}
+          >
+            <h3 className="conn-group-title">지도에 보이는 모임</h3>
+            {list.length === 0 && (
+              <p className="empty-day">
+                {load === 'too-wide' ? '지도를 확대하면 모임이 보여요.' : '이 지역에는 조건에 맞는 모임이 없어요. 지도를 옮겨 보세요.'}
+              </p>
+            )}
             {list.map((g) => (
               <GatheringCard
                 key={g.id}
@@ -209,11 +454,29 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
                 count={memberCount(g)}
                 joined={isJoined(g.id)}
                 active={selected === g.id}
-                tripDay={dayIndexOf(g, trips[0] ? tripDates(trips[0]) : [])}
+                tripDay={tripDay(g)}
                 onOpen={() => open(g)}
               />
             ))}
-            <p className="footnote conn-footnote">지도는 모양만 나타낸 예시예요. 지도에는 모임 장소만 표시해요. 다른 여행자의 실시간 위치는 공개하지 않아요.</p>
+
+            {placeless.length > 0 && (
+              <>
+                <h3 className="conn-group-title">장소 미정 모임</h3>
+                <p className="conn-group-note">모임장이 지도에서 장소를 고르지 않아 지도에는 보이지 않아요.</p>
+                {placeless.map((g) => (
+                  <GatheringCard
+                    key={g.id}
+                    g={g}
+                    count={memberCount(g)}
+                    joined={isJoined(g.id)}
+                    active={selected === g.id}
+                    tripDay={tripDay(g)}
+                    onOpen={() => open(g)}
+                  />
+                ))}
+              </>
+            )}
+            <p className="footnote conn-footnote">지도에는 모임 장소만 표시해요. 내 위치는 이 화면에서만 쓰고 저장하거나 공개하지 않아요.</p>
           </div>
         </section>
       </div>
@@ -223,7 +486,7 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
       {sheet && (
         <BottomSheet title="모임 보기 설정" onClose={() => setSheet(false)}>
           <Switch label="참여한 모임만 보기" checked={joinedOnly} onChange={setJoinedOnly} />
-          <p className="sheet-note">거리·시간 필터는 위치 정보 연결 후 제공할 수 있어요. 지금은 예시 모임과 내가 만든 모임만 보여요.</p>
+          <p className="sheet-note">지도를 옮기거나 확대하면 그 지역의 모임을 다시 찾아요.</p>
         </BottomSheet>
       )}
     </ScreenShell>
@@ -262,7 +525,7 @@ function GatheringCard({
           {count} / {g.maxPeople}명
         </span>
         {joined && <span className="chip chip-solid chip-mini">참여 중</span>}
-        {g.sample && <span className="sample-badge">예시</span>}
+        {g.status === 'close' && <span className="sample-badge">모집 마감</span>}
         {g.mine && <span className="sample-badge">내 모임</span>}
       </span>
       <strong className="gathering-title">{g.title}</strong>

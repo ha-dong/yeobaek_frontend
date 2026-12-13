@@ -251,5 +251,5 @@ export function rankPlaces(prefs: NearbyPrefs, exclude: string[] = []): NearbyPl
 
 /** 여행지가 도쿄가 아니면 추천 데이터가 시부야 예시라는 점을 알려 준다 */
 export function isDemoArea(trip: Trip): boolean {
-  return trip.destination?.id !== 'tokyo';
+  return trip.destination?.code !== 'JP';
 }
