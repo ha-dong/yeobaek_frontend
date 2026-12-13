@@ -2,6 +2,7 @@ import { ReactNode, useCallback, useEffect, useId, useRef, useState } from 'reac
 import { fetchFriendRequestCount } from '../api/friends';
 import { getSessionUser } from '../lib/session';
 import { FriendRequestSheet, useFriendsChanged } from './FriendParts';
+import { chatAlertCount, useChatAlerts } from '../lib/chatAlerts'; // //추가 [종 알림] 안 본 모임 대화 수 → 종 빨간 숫자에 더함 · //수정 [입장 알림] 입장 알림까지 세는 함수
 import { Route, useNav } from '../lib/navigation';
 import { bell, calendarDays, clover, house, userRound } from './icons';
 
@@ -58,7 +59,9 @@ export function BottomNav({ active }: { active: TabKey }) {
  * 로그인 전이면 요청하지 않는다.
  */
 export function BellButton() {
-  const [count, setCount] = useState(0);
+  const [friendCount, setCount] = useState(0); // //수정 count → friendCount (받은 친구 신청 수)
+  const chatCount = chatAlertCount(useChatAlerts()); // //추가 [종 알림] 안 본 모임 대화 메시지 수 (모든 모임 합계) · //수정 [입장 알림] 입장 알림 포함
+  const count = friendCount + chatCount; // //추가 [종 알림] 종 빨간 숫자 = 친구 신청 + 안 본 모임 대화
   const [open, setOpen] = useState(false);
   const loggedIn = Boolean(getSessionUser());
 
@@ -76,7 +79,7 @@ export function BellButton() {
       <button
         type="button"
         className="nav-more bell-button"
-        aria-label={count > 0 ? `알림 · 받은 친구 신청 ${count}개` : '알림'}
+        aria-label={count > 0 ? `알림 ${count}개 (채팅방 ${chatCount} · 친구 ${friendCount})` : '알림'} // //수정 모임 대화 수도 읽어 줌
         onClick={() => setOpen(true)}
       >
         <img src={bell} alt="" width={21} height={21} />
@@ -86,7 +89,7 @@ export function BellButton() {
           </span>
         )}
       </button>
-      {open && <FriendRequestSheet onClose={() => setOpen(false)} />}
+      {open && <FriendRequestSheet onClose={() => setOpen(false)} friendCount={friendCount} />} {/* //수정 [알림 분리] 친구 탭 숫자 */}
     </>
   );
 }

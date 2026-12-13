@@ -85,6 +85,8 @@ export interface ServerTogetherMember {
   memberId: number;      // 누구인지 (회원 번호)
   togetherRole: TogetherRole;
   memberAlias: string;   // 닉네임
+  createdDatetime?: string; // //추가 들어온 시간 (백엔드 TogetherMemberDTO.createdDatetime)
+  avatarUrl?: string | null; // //추가 프로필 사진 주소 (/api/files/번호), 없으면 null
 }
 
 /** 모임 만들기(POST /api/together/write)에 보내는 값. 키 이름이 TogetherDTO 필드 이름과 같아야 값이 들어가요 */
@@ -258,7 +260,7 @@ export function toGathering(t: ServerTogether, myId: number | null, members: Ser
   // 참여자 목록 → 화면 참여자 모양. 나는 빼고, 모임장(host)에는 '모임장' 표시
   const others: Member[] = members
     .filter((m) => m.memberId !== myId)
-    .map((m) => ({ nickname: m.memberAlias, role: m.togetherRole === 'host' ? '모임장' : undefined }));
+    .map((m) => ({ nickname: m.memberAlias, role: m.togetherRole === 'host' ? '모임장' : undefined, joinedAt: m.createdDatetime, avatar: m.avatarUrl ?? undefined })); // //수정 joinedAt(들어온 시간) · avatar(프로필 사진) 추가
 
   // 지금 인원: 서버가 세어 준 값(memberCount)이 있으면 그걸 쓰고,
   //  없으면(백엔드 미반영) 참여자 목록 길이로 대신해요
@@ -291,6 +293,7 @@ export function toGathering(t: ServerTogether, myId: number | null, members: Ser
     photo: t.coverFileId ? photoUrl(t.coverFileId) : undefined, // //추가 대표 사진 → 카드 · 상세 맨 위 큰 사진 (gatheringPhoto 가 그대로 씀)
     photos: t.photoIds?.map(photoUrl), // //추가 사진 전부 → 상세 화면 사진 줄
     members: others,
+    myJoinedAt: members.find((m) => m.memberId === myId)?.createdDatetime, // //추가 내가 들어온 시간 → 대화방 참여자 창
     mine: myId !== null && hostId === myId,
     // 지도 위 핀 위치(0~100%). 아직 좌표가 없어서 모임 번호로 계산해 고르게 흩어 놓아요
     //  % 는 "나눈 나머지" → 0~59 사이 값이 나와서 20~79% 위치에 찍혀요

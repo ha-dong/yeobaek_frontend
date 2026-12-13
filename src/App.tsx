@@ -1,9 +1,11 @@
 import { ReactNode, useEffect } from 'react';
 import { ToastHost } from './components/AuthParts';
+import { ChatBanner } from './components/ChatBanner'; // //추가 [채팅 알림] 대화방 밖에서 새 메시지 배너 (모임 이름 / 보낸 사람 + 내용)
 import { AppStateProvider } from './lib/appState';
 import { routeFromLocation } from './lib/entryRoute';
 import { NavigationProvider, useNav } from './lib/navigation';
 import { getSessionUser } from './lib/session';
+import { startChatSocket } from './lib/chatSocket'; // //추가 [채팅] 로그인하면 웹소켓 연결 1개를 앱 전체가 같이 씀
 import { useServerProfile } from './lib/useServerProfile';
 import { TripProvider, useTrips } from './lib/tripStore';
 import { WorldProvider, useWorld } from './lib/worldStore';
@@ -121,9 +123,17 @@ function WorldScope({ owner, children }: { owner: string | null; children: React
     <WorldProvider key={owner ?? 'guest'} owner={owner} baseDate={first?.startDate ?? null}>
       <AccentTheme enabled={Boolean(owner)} />
       <ServerProfileLoader enabled={Boolean(owner)} />
+      <ChatSocketScope owner={owner} /> {/* //추가 [채팅] 로그인한 동안 웹소켓 연결 유지 */}
+      {owner && <ChatBanner />} {/* //추가 [채팅 알림] 로그인한 동안 새 메시지 배너 (그 대화방을 보고 있을 때는 안 뜸) */}
       {children}
     </WorldProvider>
   );
+}
+
+/** //추가 [채팅] 로그인한 동안 웹소켓 연결 유지. 계정이 바뀌면(owner) 새 토큰으로 다시 연결, 로그아웃하면 끊음 */
+function ChatSocketScope({ owner }: { owner: string | null }) {
+  useEffect(() => (owner ? startChatSocket() : undefined), [owner]); // 돌려받은 함수 = 화면이 사라질 때 연결 끊기
+  return null;
 }
 
 /** 로그인한 상태로 앱을 열면 서버에 저장된 프로필(닉네임 · 취향 · 공개 설정 · 컬러)을 한 번 받아 온다 */
