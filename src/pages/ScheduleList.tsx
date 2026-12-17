@@ -47,7 +47,11 @@ export function ScheduleList() {
       <ul className="schedule-list">
         {trips.map((trip) => (
           <li key={trip.id}>
-            <ScheduleCard trip={trip} onOpen={() => push({ name: 'dayPlan', tripId: trip.id })} />
+            {/* 수첩에 저장된(완료) 여행은 일정을 고칠 수 없어서 수첩으로 연다 */}
+            <ScheduleCard
+              trip={trip}
+              onOpen={() => push(trip.status === 'finish' ? { name: 'notebook', tripId: trip.id } : { name: 'dayPlan', tripId: trip.id })}
+            />
           </li>
         ))}
       </ul>
@@ -63,10 +67,10 @@ function ScheduleCard({ trip, onOpen }: { trip: Trip; onOpen: () => void }) {
   const dest = trip.destination;
   const count = Object.values(trip.days).reduce((n, d) => n + d.activities.length, 0);
   return (
-    <button type="button" className="schedule-card" onClick={onOpen} aria-label={`${tripTitle(trip)} 일정 보기`}>
+    <button type="button" className="schedule-card" onClick={onOpen} aria-label={`${tripTitle(trip)} ${trip.status === 'finish' ? '수첩' : '일정'} 보기`}>
       <DestinationThumb destination={dest} className="schedule-photo" />
       <span className="schedule-chips">
-        <span className="chip chip-solid">{trip.region === 'domestic' ? '국내' : '해외'} · 저장 완료</span>
+        <span className="chip chip-solid">{trip.region === 'domestic' ? '국내' : '해외'} · {trip.status === 'finish' ? '수첩에 저장됨' : '저장 완료'}</span>
         <span className="schedule-place">{destinationLabel(dest)}</span>
       </span>
       <strong className="schedule-title">{tripTitle(trip)}</strong>

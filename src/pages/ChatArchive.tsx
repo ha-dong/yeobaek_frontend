@@ -61,7 +61,7 @@ export function ChatArchive({ route }: { route: Extract<Route, { name: 'archive'
                 key={m.id}
                 m={m}
                 me={world.profile.nickname}
-                onAuthor={(nickname) => push({ name: 'member', nickname })}
+                onAuthor={(nickname, memberId) => push({ name: 'member', memberId, nickname })}
               />
             ))}
           </ol>

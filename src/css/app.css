@@ -7996,3 +7996,125 @@ button.map-marker {
   font-size: 12px;
   text-align: center;
 }
+
+/* ------------------------------------------------------------------
+ * Mobile 21 Notebook · 그날의 기억 (내가 올린 사진, 하루 10장)
+ *  + Mobile 20 수첩 목록의 "수첩에 저장하기" 카드 (자동 저장을 끈 회원)
+ * ------------------------------------------------------------------ */
+.notebook-pending {
+  border-style: dashed;
+}
+
+.notebook-pending .btn-primary {
+  align-self: stretch;
+}
+
+.memory-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--brand-300);
+  border-radius: 18px;
+  color: var(--brand-600);
+}
+
+.memory-card h3 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.memory-count {
+  font-size: 12px;
+  color: var(--brand-600);
+}
+
+.memory-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.memory-thumb,
+.memory-add {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--mist-100);
+  cursor: pointer;
+}
+
+.memory-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.memory-uploading {
+  cursor: default;
+  animation: memory-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes memory-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.memory-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1.5px dashed var(--brand-300);
+  background: var(--brand-50);
+}
+
+.memory-add small {
+  font-size: 11px;
+  color: var(--brand-600);
+}
+
+.memory-add:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.memory-empty {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--brand-600);
+}
+
+.memory-viewer { /* 사진 크게 보기 — 확인 창(.sheet-backdrop 40)보다 아래 층 */
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.86);
+}
+
+.memory-viewer img {
+  max-width: min(100%, 402px);
+  max-height: 70vh;
+  border-radius: 14px;
+  object-fit: contain;
+}
+
+.memory-viewer-actions {
+  display: flex;
+  gap: 10px;
+}

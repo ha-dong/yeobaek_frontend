@@ -1,62 +1,193 @@
+import { ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
+import {
+  deleteNotePhoto,
+  fetchTripNotebook,
+  notePhotoUrl,
+  PHOTO_MAX,
+  saveNoteVisits,
+  SENTENCE_MAX,
+  shrinkPhoto,
+  TripNoteDTO,
+  updateNoteSentence,
+  uploadNotePhoto,
+} from '../api/notes';
+import { fromTripDTO } from '../api/trips';
 import { DayTabStrip } from '../components/DayTabStrip';
-import { destinationLabel } from '../lib/destinations';
 import { SafeForm } from '../components/SafeForm';
-import { useEffect, useState } from 'react';
 import { ScreenShell } from '../components/ScreenShell';
-import { BellButton, BottomNav } from '../components/TripParts';
-import { chevronRight20, circleCheck15, clover, messageWhite, pencil, route as routeIcon } from '../components/icons';
+import { BellButton, BottomNav, ConfirmDialog } from '../components/TripParts';
+import { camera, chevronRight20, circleCheck15, clover, pencil, route as routeIcon } from '../components/icons';
 import { useAppState } from '../lib/appState';
 import { formatMDW, formatShort, ISODate, todayISO } from '../lib/dates';
+import { destinationLabel } from '../lib/destinations';
 import { Route, useNav } from '../lib/navigation';
-import { largeActivityPhoto } from '../lib/nearby';
-import { sortActivities, tripDates, useTrips } from '../lib/tripStore';
-import { useWorld } from '../lib/worldStore';
+import { sortActivities, Trip, useTrips } from '../lib/tripStore';
+import { withWhom } from '../utils/tripFormat';
 import { KIND_LABEL } from './Map';
 import { tripStatus, useNotebookStats } from './MyProfile';
-import { withWhom } from '../utils/tripFormat';
 
-/** Mobile 21 Notebook Day · 날짜별 수첩 기록 */
+type Load =
+  | { state: 'loading' }
+  | { state: 'error'; message: string }
+  | { state: 'ready'; trip: Trip; notes: TripNoteDTO[] };
+
+/**
+ * Mobile 21 Notebook Day · 날짜별 수첩 기록 (서버 GET /api/notes/trips/{tripId})
+ *  - 오늘의 한 문장 · 그날의 기억(내가 올린 사진) · 하루의 동선 방문 기록 · 그날 함께한 모임
+ *  - 수첩에 저장된(완료) 여행만 열린다. 채팅은 수첩에 저장하지 않는다
+ */
 export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }> }) {
   const { back, canGoBack, reset, replace, push } = useNav();
   const { showToast } = useAppState();
-  const { getTrip, updateTrip } = useTrips();
-  const world = useWorld();
+  const { getTrip } = useTrips();
   const stats = useNotebookStats();
-  const trip = getTrip(route.tripId);
-  const dates = trip ? tripDates(trip) : [];
-  const day = route.day && dates.includes(route.day) ? route.day : dates[0];
+  const local = getTrip(route.tripId);
+  const serverId = local?.serverId ?? Number(route.tripId.replace(/^trip_/, ''));
+
+  const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [editing, setEditing] = useState(false);
-  const [diary, setDiary] = useState('');
+  const [sentence, setSentence] = useState('');
+  const [savingSentence, setSavingSentence] = useState(false);
+  const [uploading, setUploading] = useState(0);
+  const [viewing, setViewing] = useState<number | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const reload = useCallback(async () => {
+    if (!Number.isFinite(serverId)) {
+      setLoad({ state: 'error', message: '수첩을 찾지 못했어요.' });
+      return;
+    }
+    const r = await fetchTripNotebook(serverId);
+    if (!r.ok) {
+      setLoad({ state: 'error', message: r.message ?? '수첩을 불러오지 못했어요.' });
+      return;
+    }
+    setLoad({ state: 'ready', trip: fromTripDTO(r.trip), notes: r.notes });
+  }, [serverId]);
 
   useEffect(() => {
-    if (!trip) reset({ name: 'profile' });
-  }, [trip, reset]);
+    void reload();
+  }, [reload]);
+
+  const notes = load.state === 'ready' ? load.notes : [];
+  const dates = notes.map((n) => n.tripDay.slice(0, 10) as ISODate);
+  const day = route.day && dates.includes(route.day) ? route.day : dates[0];
+  const note = notes.find((n) => n.tripDay.slice(0, 10) === day);
 
   useEffect(() => {
     setEditing(false);
+    setViewing(null);
   }, [day]);
 
-  if (!trip || !day) return null;
+  const onBack = canGoBack ? back : () => reset({ name: 'profile' });
 
+  if (load.state !== 'ready' || !day || !note) {
+    return (
+      <ScreenShell
+        frame="Mobile 21 Notebook Day"
+        tone="brand"
+        title="수첩"
+        onBack={onBack}
+        trailing={<BellButton />}
+        contentClassName="notebook-content"
+        bottomNav={<BottomNav active="profile" />}
+      >
+        {load.state === 'loading' && <p className="empty-day">수첩을 펼치는 중이에요…</p>}
+        {load.state === 'error' && (
+          <p className="profile-load-error" role="alert">
+            {load.message}{' '}
+            <button type="button" className="link-button" onClick={() => void reload()}>
+              다시 불러오기
+            </button>
+          </p>
+        )}
+        {load.state === 'ready' && <p className="empty-day">이 여행에는 수첩 기록이 없어요.</p>}
+      </ScreenShell>
+    );
+  }
+
+  const trip = load.trip;
+  const city = trip.destination?.city ?? '여행';
   const plan = trip.days[day] ?? { title: '', activities: [] };
   const list = sortActivities(plan.activities);
-  const visited = plan.visited ?? [];
-  const photos = [...new Set(list.map(largeActivityPhoto).filter(Boolean))].slice(0, 2) as string[];
-  const s = stats(trip);
+  const visited = new Set(note.visitedScheduleIds);
+  const visitedCount = list.filter((a) => a.serverId != null && visited.has(a.serverId)).length;
+  const s = stats(local ?? trip);
   const met = s.gatherings.filter((g) => g.date === day);
-  const chatG = s.chatGatherings.find((g) => g.date === day);
   const idx = dates.indexOf(day);
   const nextDay = dates[idx + 1];
   const nextPlan = nextDay ? trip.days[nextDay] : undefined;
-  const city = trip.destination?.city ?? '여행';
+  const nextNote = notes[idx + 1];
+  const photoLeft = PHOTO_MAX - note.photoIds.length;
 
   const selectDay = (d: ISODate) => replace({ ...route, day: d });
 
-  const setPlan = (patch: Partial<typeof plan>) =>
-    updateTrip(trip.id, (t) => ({ ...t, days: { ...t.days, [day]: { ...(t.days[day] ?? { title: '', activities: [] }), ...patch } } }));
+  // 화면의 수첩 칸 한 개 고치기
+  const setNote = (id: number, fn: (n: TripNoteDTO) => TripNoteDTO) =>
+    setLoad((l) => (l.state === 'ready' ? { ...l, notes: l.notes.map((n) => (n.id === id ? fn(n) : n)) } : l));
 
-  const toggleVisit = (id: string) =>
-    setPlan({ visited: visited.includes(id) ? visited.filter((x) => x !== id) : [...visited, id] });
+  const saveSentence = async () => {
+    setSavingSentence(true);
+    const r = await updateNoteSentence(note.id, sentence);
+    setSavingSentence(false);
+    if (!r.ok) {
+      showToast(r.message ?? '한 문장을 저장하지 못했어요.', 'error');
+      return;
+    }
+    setNote(note.id, (n) => ({ ...n, noteSentence: r.note.noteSentence }));
+    setEditing(false);
+    showToast(r.note.noteSentence ? '오늘의 한 문장을 수첩에 남겼어요.' : '오늘의 한 문장을 지웠어요.');
+  };
+
+  // 방문 체크: 화면을 먼저 바꾸고, 서버가 실패하면 되돌린다
+  const toggleVisit = async (scheduleId: number) => {
+    const before = note.visitedScheduleIds;
+    const next = visited.has(scheduleId) ? before.filter((x) => x !== scheduleId) : [...before, scheduleId];
+    setNote(note.id, (n) => ({ ...n, visitedScheduleIds: next }));
+    const r = await saveNoteVisits(note.id, next);
+    if (!r.ok) {
+      setNote(note.id, (n) => ({ ...n, visitedScheduleIds: before }));
+      showToast(r.message ?? '방문 기록을 저장하지 못했어요.', 'error');
+    }
+  };
+
+  // 그날의 기억: 고른 사진을 줄여서 한 장씩 올린다 (하루 10장까지)
+  const onPick = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []).filter((f) => f.type.startsWith('image/'));
+    e.target.value = '';
+    if (files.length === 0) return;
+    const picked = files.slice(0, Math.max(0, photoLeft));
+    if (picked.length < files.length) showToast(`그날의 기억은 하루에 ${PHOTO_MAX}장까지 남길 수 있어요.`);
+    const noteId = note.id;
+    setUploading(picked.length);
+    for (const file of picked) {
+      try {
+        const r = await uploadNotePhoto(noteId, await shrinkPhoto(file));
+        if (!r.ok) {
+          showToast(r.message ?? '사진을 올리지 못했어요.', 'error');
+          break;
+        }
+        setNote(noteId, (n) => ({ ...n, photoIds: [...n.photoIds, r.photoId] }));
+      } catch {
+        showToast('사진을 읽지 못했어요. 다른 사진을 골라 주세요.', 'error');
+      }
+      setUploading((u) => Math.max(0, u - 1));
+    }
+    setUploading(0);
+  };
+
+  const removePhoto = async (fileId: number) => {
+    setConfirmDelete(null);
+    const r = await deleteNotePhoto(fileId);
+    if (!r.ok) {
+      showToast(r.message ?? '사진을 지우지 못했어요.', 'error');
+      return;
+    }
+    setViewing(null);
+    setNote(note.id, (n) => ({ ...n, photoIds: n.photoIds.filter((x) => x !== fileId) }));
+    showToast('사진을 지웠어요.');
+  };
 
   return (
     <ScreenShell
@@ -64,7 +195,7 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
       tone="brand"
       title={`수첩 · ${city}`}
       subtitle={`${tripStatus(trip)} · ${formatShort(todayISO())}에 다시 펼친 기록`}
-      onBack={canGoBack ? back : () => reset({ name: 'profile' })}
+      onBack={onBack}
       trailing={<BellButton />}
       contentClassName="notebook-content"
       bottomNav={<BottomNav active="profile" />}
@@ -87,20 +218,12 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
 
       <div>
         <h2 className="notebook-title">
-          {formatMDW(day)}, {plan.title || `${city}의 ${idx + 1}일차`}
+          {formatMDW(day)}, {note.noteTitle}
         </h2>
         <p className="dayplan-sub">
           {destinationLabel(trip.destination)} · {withWhom(trip)}
         </p>
       </div>
-
-      {photos.length > 0 && (
-        <div className={`notebook-photos count-${photos.length}`}>
-          {photos.map((p, i) => (
-            <img key={i} src={p} alt="" />
-          ))}
-        </div>
-      )}
 
       <section className="diary-card" aria-labelledby="diary-title">
         <div className="section-row">
@@ -111,7 +234,7 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
               className="icon-button"
               aria-label="오늘의 한 문장 쓰기"
               onClick={() => {
-                setDiary(plan.diary ?? '');
+                setSentence(note.noteSentence ?? '');
                 setEditing(true);
               }}
             >
@@ -123,27 +246,66 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
           <SafeForm
             onSubmit={(e) => {
               e.preventDefault();
-              setPlan({ diary: diary.trim() });
-              setEditing(false);
-              showToast('오늘의 한 문장을 수첩에 남겼어요.');
+              if (!savingSentence) void saveSentence();
             }}
           >
             <label className="sr-only" htmlFor="diary-input">
               오늘의 한 문장
             </label>
-            <textarea id="diary-input" className="soft-input" rows={3} maxLength={120} value={diary} onChange={(e) => setDiary(e.target.value)} autoFocus />
+            <textarea
+              id="diary-input"
+              className="soft-input"
+              rows={3}
+              maxLength={SENTENCE_MAX}
+              value={sentence}
+              onChange={(e) => setSentence(e.target.value)}
+              autoFocus
+            />
             <div className="activity-editor-actions">
               <button type="button" className="btn-small btn-small-ghost" onClick={() => setEditing(false)}>
                 취소
               </button>
-              <button type="submit" className="btn-small">
-                저장
+              <button type="submit" className="btn-small" disabled={savingSentence}>
+                {savingSentence ? '저장 중…' : '저장'}
               </button>
             </div>
           </SafeForm>
         ) : (
-          <p>{plan.diary || '아직 남긴 문장이 없어요. 연필을 눌러 이 날을 한 문장으로 적어 보세요.'}</p>
+          <p>{note.noteSentence || '아직 남긴 문장이 없어요. 연필을 눌러 이 날을 한 문장으로 적어 보세요.'}</p>
         )}
+      </section>
+
+      <section className="memory-card" aria-labelledby="memory-title">
+        <div className="section-row">
+          <h3 id="memory-title">그날의 기억</h3>
+          <span className="memory-count">
+            {note.photoIds.length}/{PHOTO_MAX}
+          </span>
+        </div>
+        <ul className="memory-grid">
+          {note.photoIds.map((id, i) => (
+            <li key={id}>
+              <button type="button" className="memory-thumb" onClick={() => setViewing(id)} aria-label={`그날의 기억 ${i + 1}번째 사진 크게 보기`}>
+                <img src={notePhotoUrl(id)} alt="" loading="lazy" />
+              </button>
+            </li>
+          ))}
+          {Array.from({ length: uploading }, (_, i) => (
+            <li key={`up-${i}`}>
+              <span className="memory-thumb memory-uploading" aria-label="사진 올리는 중" />
+            </li>
+          ))}
+          {photoLeft > uploading && (
+            <li>
+              <button type="button" className="memory-add" onClick={() => fileRef.current?.click()} disabled={uploading > 0} aria-label="그날의 기억 사진 추가">
+                <img src={camera} alt="" width={22} height={22} />
+                <small>사진 추가</small>
+              </button>
+            </li>
+          )}
+        </ul>
+        {note.photoIds.length === 0 && uploading === 0 && <p className="memory-empty">아직 남긴 기억이 없어요. ＋를 눌러 그날 찍은 사진을 올려 보세요.</p>}
+        <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => void onPick(e)} />
       </section>
 
       <section className="visit-card" aria-labelledby="visit-title">
@@ -153,10 +315,16 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
         ) : (
           <ul>
             {list.map((a) => {
-              const on = visited.includes(a.id);
+              const on = a.serverId != null && visited.has(a.serverId);
               return (
                 <li key={a.id}>
-                  <button type="button" role="checkbox" aria-checked={on} className={`visit-row ${on ? 'is-on' : ''}`} onClick={() => toggleVisit(a.id)}>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    aria-checked={on}
+                    className={`visit-row ${on ? 'is-on' : ''}`}
+                    onClick={() => a.serverId != null && void toggleVisit(a.serverId)}
+                  >
                     <span className="visit-time">{a.time}</span>
                     <img src={circleCheck15} alt="" width={15} height={15} />
                     <span>{a.place}</span>
@@ -166,7 +334,9 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
             })}
           </ul>
         )}
-        <p className="visit-hint">눌러서 다녀온 곳을 체크해요 · {visited.filter((v) => list.some((a) => a.id === v)).length}/{list.length}곳 방문</p>
+        <p className="visit-hint">
+          눌러서 다녀온 곳을 체크해요 · {visitedCount}/{list.length}곳 방문
+        </p>
       </section>
 
       <section aria-labelledby="met-title">
@@ -200,23 +370,12 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
         )}
       </section>
 
-      {chatG ? (
-        <button type="button" className="btn-primary btn-icon" onClick={() => push({ name: 'archive', gatheringId: chatG.id })}>
-          <img src={messageWhite} alt="" width={22} height={22} />
-          저장된 대화 보기 · {KIND_LABEL[chatG.kind]} 모임
-        </button>
-      ) : (
-        met.length > 0 && (
-          <p className="footnote">{world.profile.privacy.autosave ? '이 날 저장된 대화가 없어요.' : '수첩 대화 자동 저장이 꺼져 있어 대화를 보관하지 않았어요.'}</p>
-        )
-      )}
-
       {nextDay && (
         <button type="button" className="link-card" onClick={() => selectDay(nextDay)}>
           <img src={routeIcon} alt="" width={20} height={20} />
           <span>
             <strong>
-              Day {idx + 2} · {formatMDW(nextDay)} {nextPlan?.title ?? ''}
+              Day {idx + 2} · {formatMDW(nextDay)} {nextNote?.noteTitle ?? ''}
             </strong>
             <small>
               {nextPlan && nextPlan.activities.length
@@ -229,6 +388,31 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
           </span>
           <img src={chevronRight20} alt="" width={20} height={20} />
         </button>
+      )}
+
+      {viewing != null && (
+        <div className="memory-viewer" role="dialog" aria-modal="true" aria-label="그날의 기억 사진" onClick={() => setViewing(null)}>
+          <img src={notePhotoUrl(viewing)} alt="" onClick={(e) => e.stopPropagation()} />
+          <div className="memory-viewer-actions" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="btn-small btn-small-ghost" onClick={() => setConfirmDelete(viewing)}>
+              지우기
+            </button>
+            <button type="button" className="btn-small" onClick={() => setViewing(null)}>
+              닫기
+            </button>
+          </div>
+        </div>
+      )}
+
+      {confirmDelete != null && (
+        <ConfirmDialog
+          title="이 사진을 지울까요?"
+          message="지운 사진은 되돌릴 수 없어요."
+          confirmLabel="지우기"
+          danger
+          onCancel={() => setConfirmDelete(null)}
+          onConfirm={() => void removePhoto(confirmDelete)}
+        />
       )}
     </ScreenShell>
   );

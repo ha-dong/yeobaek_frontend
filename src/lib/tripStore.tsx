@@ -154,6 +154,8 @@ interface TripApi {
   /** 저장된 여행을 바로 고친다 (Mobile 12~15 추천 추가, Mobile 21 기록). 같은 여행을 편집 중이면 초안에도 반영 */
   updateTrip: (id: string, fn: (t: Trip) => Trip) => void;
   getTrip: (id: string | undefined) => Trip | undefined;
+  /** 서버가 수첩에 저장한(완료 finish) 여행을 화면에도 반영 — 서버에 다시 보내지 않는다 */
+  markFinished: (serverIds: number[]) => void;
   /** 자동 저장이 실패했을 때 다시 시도 */
   retrySync: () => void;
 }
@@ -540,6 +542,16 @@ export function TripProvider({ owner, children }: { owner: string | null; childr
 
   const getTrip = useCallback((id: string | undefined) => (id ? trips.find((t) => t.id === id) : undefined), [trips]);
 
+  const markFinished = useCallback((serverIds: number[]) => {
+    const ids = new Set(serverIds);
+    const targets = stateRef.current.trips.filter((t) => t.serverId != null && ids.has(t.serverId) && t.status !== 'finish');
+    for (const t of targets) {
+      const snap = snapshots.current.get(t.id);
+      if (snap) snap.status = 'finish'; // 비교 기준도 같이 바꿔야 자동 저장이 '바뀌었다'고 보지 않는다
+      patch(t.id, (x) => ({ ...x, status: 'finish' }));
+    }
+  }, [patch]);
+
   const retrySync = useCallback(() => {
     failed.current.forEach((id) => schedule(id, 0));
   }, [schedule]);
@@ -560,9 +572,10 @@ export function TripProvider({ owner, children }: { owner: string | null; childr
       isSaved,
       updateTrip,
       getTrip,
+      markFinished,
       retrySync,
     }),
-    [trips, draft, loading, syncState, startNewTrip, editTrip, updateDraft, discardDraft, commitBasics, saveDraft, deleteTrip, isSaved, updateTrip, getTrip, retrySync],
+    [trips, draft, loading, syncState, startNewTrip, editTrip, updateDraft, discardDraft, commitBasics, saveDraft, deleteTrip, isSaved, updateTrip, getTrip, markFinished, retrySync],
   );
   return <TripContext.Provider value={value}>{children}</TripContext.Provider>;
 }

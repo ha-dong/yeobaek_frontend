@@ -245,7 +245,7 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
 
       <ol className="chat-list" aria-label="대화 내용" aria-live="polite" ref={listRef}>
         {messages.map((m) => (
-          <Bubble key={m.id} m={m} me={me} onAuthor={(nickname) => push({ name: 'member', nickname, gatheringId: g.id })} />
+          <Bubble key={m.id} m={m} me={me} onAuthor={(nickname, memberId) => push({ name: 'member', memberId, nickname, gatheringId: g.id })} />
         ))}
       </ol>
 
@@ -332,7 +332,7 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
   );
 }
 
-export function Bubble({ m, me, onAuthor }: { m: ChatMessage; me: string; onAuthor?: (nickname: string) => void }) {
+export function Bubble({ m, me, onAuthor }: { m: ChatMessage; me: string; onAuthor?: (nickname: string, memberId?: number) => void }) {
   const mine = m.author === '__me';
   // [채팅 시작] 켤 때 아래 줄의 // 를 지우세요
   if (m.author === '__notice') return <li className="chat-date">{m.text}</li>; // "OO님이 들어왔어요." 안내는 말풍선 대신 가운데 작은 글씨
@@ -340,7 +340,7 @@ export function Bubble({ m, me, onAuthor }: { m: ChatMessage; me: string; onAuth
   return (
     <li className={`bubble-row ${mine ? 'is-mine' : ''}`}>
       {!mine && onAuthor ? (
-        <button type="button" className="bubble-author bubble-author-link" onClick={() => onAuthor(m.author)} aria-label={`${m.author} 프로필 보기`}>
+        <button type="button" className="bubble-author bubble-author-link" onClick={() => onAuthor(m.author, m.authorId)} aria-label={`${m.author} 프로필 보기`}>
           {m.author}
           {m.role ? ` · ${m.role}` : ''}
         </button>

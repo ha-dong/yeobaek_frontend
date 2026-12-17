@@ -285,7 +285,7 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
                     <button
                       type="button"
                       className="people-link"
-                      onClick={() => push({ name: 'member', nickname: m.nickname, gatheringId: g.id })}
+                      onClick={() => push({ name: 'member', memberId: m.memberId, nickname: m.nickname, gatheringId: g.id })}
                       aria-label={`${m.nickname} 프로필 보기`}
                     >
                       {inner}

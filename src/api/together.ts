@@ -260,7 +260,7 @@ export function toGathering(t: ServerTogether, myId: number | null, members: Ser
   // 참여자 목록 → 화면 참여자 모양. 나는 빼고, 모임장(host)에는 '모임장' 표시
   const others: Member[] = members
     .filter((m) => m.memberId !== myId)
-    .map((m) => ({ nickname: m.memberAlias, role: m.togetherRole === 'host' ? '모임장' : undefined, joinedAt: m.createdDatetime, avatar: m.avatarUrl ?? undefined })); // //수정 joinedAt(들어온 시간) · avatar(프로필 사진) 추가
+    .map((m) => ({ nickname: m.memberAlias, memberId: m.memberId, role: m.togetherRole === 'host' ? '모임장' : undefined, joinedAt: m.createdDatetime, avatar: m.avatarUrl ?? undefined })); // //수정 joinedAt(들어온 시간) · avatar(프로필 사진) 추가
 
   // 지금 인원: 서버가 세어 준 값(memberCount)이 있으면 그걸 쓰고,
   //  없으면(백엔드 미반영) 참여자 목록 길이로 대신해요
