@@ -129,8 +129,8 @@ export function Settings({ route }: { route: Extract<Route, { name: 'settings' }
             onChange={(v) => setPrivacy({ contact: v })}
           />
           <Switch
-            label="수첩 대화 기록 자동 저장"
-            description="끄면 수첩에서 저장된 대화가 보이지 않아요."
+            label="여행이 끝나면 수첩에 자동 저장"
+            description="끄면 여행이 끝난 뒤 나의 수첩에서 '수첩에 저장하기'를 눌러 직접 담아요. 채팅 대화는 수첩에 저장하지 않아요."
             checked={profile.privacy.autosave}
             onChange={(v) => setPrivacy({ autosave: v })}
           />

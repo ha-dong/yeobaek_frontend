@@ -38,6 +38,7 @@ export type GatheringKind = 'dining' | 'sightseeing';
 export interface Member {
   memberId?: number; // //추가 회원 번호 (서버 모임만). 프로필 화면은 닉네임이 아니라 이 번호로 찾아요 → 닉네임을 바꿔도 같은 사람
   nickname: string;
+  memberId?: number; // //추가 서버 회원 번호 (서버 모임만) → 누르면 진짜 회원 프로필(GET /api/profile/{번호})
   role?: string; // '모임장' 등
   icon?: 'sun' | 'camera' | 'cloud' | 'footprints' | 'heart';
   joinedAt?: string; // //추가 들어온 시간 (서버 모임만, "2026-11-30T20:29:19") → 대화방 참여자 창

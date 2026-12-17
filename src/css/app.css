@@ -8051,81 +8051,125 @@ button.map-marker {
   font-size: 12px;
   text-align: center;
 }
-/* //추가 [모임 만들기] 모임의 여행 취향 14칸: 위 성격 · 거리 칸과 같은 알약 모양, 3칸씩 가운데 정렬 */
-.gather-form .taste-chips {
-  grid-template-columns: repeat(3, 92px);
-  gap: 10px 14px;
-  margin-top: 4px;
-}
-.gather-form .taste-chips .purpose-chip {
-  width: 92px;
+
+/* ------------------------------------------------------------------
+ * Mobile 21 Notebook · 그날의 기억 (내가 올린 사진, 하루 10장)
+ *  + Mobile 20 수첩 목록의 "수첩에 저장하기" 카드 (자동 저장을 끈 회원)
+ * ------------------------------------------------------------------ */
+.notebook-pending {
+  border-style: dashed;
 }
 
-/* //수정 [모임 상세] 정보 칸 장소 줄 오른쪽 지도 아이콘 버튼 (누르면 모임 위치 지도 · "모임 취향" 은 없앰) */
-.info-map-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 44px; /* 휴대폰에서 손가락으로 누르기 좋은 크기 */
-  height: 44px;
-  margin-left: auto; /* 장소 글자 오른쪽 끝으로 */
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: var(--brand-700);
-  cursor: pointer;
-}
-.info-map-button:active {
-  background: var(--brand-600);
-}
-.info-map-button:focus-visible {
-  outline: 2px solid var(--brand-700);
-  outline-offset: 3px;
-}
-.info-map-button img {
-  margin: 0; /* .info-line img 의 위쪽 여백(2px) 없애고 동그라미 가운데에 */
+.notebook-pending .btn-primary {
+  align-self: stretch;
 }
 
-/* //추가 [인연] 취향 검색 버튼: 취향을 고른 동안 오른쪽 위에 고른 개수 */
-.taste-filter-button {
-  position: relative;
-}
-.taste-filter-badge {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: var(--brand-700);
-  color: #ffffff;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 18px;
-  text-align: center;
-}
-
-/* //추가 [인연] 취향 검색 시트: 모임 만들기 취향 칸과 같은 알약 모양, 3칸씩 */
-.taste-filter-head {
+.memory-card {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--brand-300);
+  border-radius: 18px;
+  color: var(--brand-600);
 }
-.taste-filter-count {
+
+.memory-card h3 {
   font-size: 14px;
   font-weight: 700;
-  color: var(--brand-700);
 }
-.taste-filter-chips {
+
+.memory-count {
+  font-size: 12px;
+  color: var(--brand-600);
+}
+
+.memory-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.taste-filter-chips .purpose-chip {
-  padding: 9px 0;
-  font-size: 14px;
-  text-align: center;
+
+.memory-thumb,
+.memory-add {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--mist-100);
+  cursor: pointer;
+}
+
+.memory-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.memory-uploading {
+  cursor: default;
+  animation: memory-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes memory-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.memory-add {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1.5px dashed var(--brand-300);
+  background: var(--brand-50);
+}
+
+.memory-add small {
+  font-size: 11px;
+  color: var(--brand-600);
+}
+
+.memory-add:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.memory-empty {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--brand-600);
+}
+
+.memory-viewer { /* 사진 크게 보기 — 확인 창(.sheet-backdrop 40)보다 아래 층 */
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.86);
+}
+
+.memory-viewer img {
+  max-width: min(100%, 402px);
+  max-height: 70vh;
+  border-radius: 14px;
+  object-fit: contain;
+}
+
+.memory-viewer-actions {
+  display: flex;
+  gap: 10px;
 }

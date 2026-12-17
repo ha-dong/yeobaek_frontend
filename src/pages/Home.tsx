@@ -5,7 +5,7 @@ import { BellButton, BottomNav, ConfirmDialog } from '../components/TripParts';
 import { calendarDays, clover, house, plusWhite, sparkles, users } from '../components/icons';
 import suitcaseImage from '../assets/home-suitcase.jpg';
 import { useAppState } from '../lib/appState';
-import { formatMDW, nightsDays } from '../lib/dates';
+import { formatMDW, nightsDays, todayISO } from '../lib/dates';
 import { useNav } from '../lib/navigation';
 import { getSessionUser } from '../lib/session';
 import { peopleCount, Trip, useTrips } from '../lib/tripStore';
@@ -31,6 +31,9 @@ export function Home() {
   const [deleting, setDeleting] = useState<Trip | null>(null);
 
   const unsavedDraft = draft && !trips.some((t) => t.id === draft.id) ? draft : null;
+  // 마지막 날이 지난 여행은 홈에서 빼고 다가오는 · 진행 중인 여행만 보여 준다 (지난 여행은 일정 목록 · 수첩에서)
+  const today = todayISO();
+  const upcoming = trips.filter((t) => !t.endDate || t.endDate >= today);
   const latestCompanions =
     trips.find((t) => t.companions.length > 0)?.companions ?? (unsavedDraft?.companions.length ? unsavedDraft.companions : null);
   // 실제 동행을 먼저 보여 주고, 카드가 적으면 예시로 채워 가로로 넘겨 볼 수 있게 한다
@@ -48,7 +51,7 @@ export function Home() {
   const openTrip = (trip: Trip) => push({ name: 'dayPlan', tripId: trip.id });
 
   const openNearby = () => {
-    const t = trips.find((x) => x.startDate);
+    const t = upcoming.find((x) => x.startDate);
     if (!t || !t.startDate) {
       showToast('여행을 먼저 저장하면 빈 시간에 맞는 근처 장소를 추천해 드려요.');
       return;
@@ -71,7 +74,7 @@ export function Home() {
         <p className="home-greeting-title">어디로 떠나볼까요?</p>
       </div>
 
-      {trips.length === 0 ? (
+      {upcoming.length === 0 ? (
         <section className="trip-invite" aria-labelledby="invite-title">
           <div className="trip-invite-symbol" aria-hidden="true">
             <img data-tint src={suitcaseImage} alt="" width={95} height={94} />
@@ -126,7 +129,7 @@ export function Home() {
               작성 중인 여행이 있어요 · 이어서 작성하기
             </button>
           )}
-          {trips.map((trip) => {
+          {upcoming.map((trip) => {
             const count = Object.values(trip.days).reduce((n, d) => n + d.activities.length, 0);
             return (
               <article key={trip.id} className="trip-card">

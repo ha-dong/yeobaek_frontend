@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { fetchNotebooks, NotebookDTO, saveTripNotebook } from '../api/notes';
+import { fromTripDTO } from '../api/trips';
 import { destinationLabel } from '../lib/destinations';
 import { ScreenShell } from '../components/ScreenShell';
 import { logout } from '../api/auth';
@@ -23,24 +25,52 @@ export function tripStatus(trip: Trip): string {
   return '여행 예정';
 }
 
-/** 수첩 통계: 날짜별 기록 · 만난 인연 · 저장된 대화 */
+/** 수첩 통계: 여행 기간에 참여한 모임 · 만난 인연 (채팅은 수첩에 저장하지 않는다) */
 export function useNotebookStats() {
   const world = useWorld();
   return (trip: Trip) => {
     const dates = tripDates(trip);
     const inTrip = world.gatherings.filter((g) => (world.isJoined(g.id) || g.mine) && dates.includes(g.date));
     const people = new Set(inTrip.flatMap((g) => g.members.map((m) => m.nickname)));
-    const chats = world.profile.privacy.autosave
-      ? inTrip.filter((g) => !world.archiveDeleted.includes(g.id) && world.messagesOf(g.id).length > 0)
-      : [];
-    return { days: dates.length, people: people.size, chats: chats.length, gatherings: inTrip, chatGatherings: chats };
+    return { days: dates.length, people: people.size, gatherings: inTrip };
   };
+}
+
+type Books =
+  | { state: 'loading' }
+  | { state: 'ready'; notebooks: NotebookDTO[]; pending: Trip[] }
+  | { state: 'error'; message: string };
+
+/**
+ * 수첩 목록 (서버 GET /api/notes/trips)
+ *  - 자동 저장을 켠 회원이면 서버가 끝난 여행을 그 자리에서 수첩에 담아 준다
+ *  - 끈 회원이면 끝난 여행이 pending 으로 와서 "수첩에 저장하기" 카드로 보여 준다
+ */
+function useNotebooks() {
+  const { markFinished } = useTrips();
+  const [books, setBooks] = useState<Books>({ state: 'loading' });
+
+  const load = useCallback(async () => {
+    const r = await fetchNotebooks();
+    if (!r.ok) {
+      setBooks({ state: 'error', message: r.message ?? '수첩을 불러오지 못했어요.' });
+      return;
+    }
+    markFinished(r.notebooks.map((n) => n.trip.id).filter((id): id is number => id != null));
+    setBooks({ state: 'ready', notebooks: r.notebooks, pending: r.pending.map((t) => fromTripDTO(t)) });
+  }, [markFinished]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return { books, reload: load, setBooks };
 }
 
 /** Mobile 20 Profile · 나의 수첩 */
 export function MyProfile() {
   const { push, reset } = useNav();
-  const { trips, deleteTrip } = useTrips();
+  const { deleteTrip, getTrip } = useTrips();
   const { showToast } = useAppState();
   const [deleting, setDeleting] = useState<Trip | null>(null);
   const { profile } = useWorld();
@@ -59,6 +89,21 @@ export function MyProfile() {
   };
   const stats = useNotebookStats();
   const today = todayISO().replace(/-/g, '.');
+  const { books, reload: reloadBooks, setBooks } = useNotebooks();
+  const [saving, setSaving] = useState<number | null>(null);
+
+  // 수동 저장: "수첩에 저장하기"
+  const saveToNotebook = async (serverId: number) => {
+    setSaving(serverId);
+    const r = await saveTripNotebook(serverId);
+    setSaving(null);
+    if (!r.ok) {
+      showToast(r.message ?? '수첩에 저장하지 못했어요.', 'error');
+      return;
+    }
+    showToast('수첩에 저장했어요. 그날의 기억을 남겨 보세요.');
+    await reloadBooks();
+  };
 
   return (
     <ScreenShell
@@ -121,52 +166,84 @@ export function MyProfile() {
       <p className="notebook-lead">
         날짜별 일정, 잠깐 만난 사람,
         <br />
-        함께 나눈 대화를 그대로 간직해요.
+        그날의 기억을 그대로 간직해요.
       </p>
 
-      {trips.length === 0 && <p className="empty-day">저장한 여행이 생기면 여기에 수첩이 만들어져요.</p>}
+      {books.state === 'loading' && <p className="empty-day">수첩을 불러오는 중이에요…</p>}
+      {books.state === 'error' && (
+        <p className="profile-load-error" role="alert">
+          {books.message}{' '}
+          <button type="button" className="link-button" onClick={() => void reloadBooks()}>
+            다시 불러오기
+          </button>
+        </p>
+      )}
 
-      {trips.map((trip) => {
-        const s = stats(trip);
-        return (
-          <article key={trip.id} className="notebook-card">
-            <DestinationThumb destination={trip.destination} className="notebook-photo" />
-            <span className="chip chip-soft">
-              {destinationLabel(trip.destination)} / {tripStatus(trip)}
-            </span>
+      {/* 자동 저장을 끈 회원: 끝났지만 아직 수첩에 담지 않은 여행 */}
+      {books.state === 'ready' &&
+        books.pending.map((trip) => (
+          <article key={trip.id} className="notebook-card notebook-pending">
+            <span className="chip chip-soft">{destinationLabel(trip.destination)} / 여행 완료</span>
             <h3>{tripTitle(trip)}</h3>
-            <p className="notebook-meta">
-              {tripDateRange(trip, '–')} · {s.days ? `${s.days - 1}박 ${s.days}일` : ''} · {1 + trip.companions.length}명
-            </p>
-            <dl className="notebook-stats">
-              <div>
-                <dt>날짜별 기록</dt>
-                <dd>{s.days}일</dd>
-              </div>
-              <div>
-                <dt>만난 인연</dt>
-                <dd>{s.people}명</dd>
-              </div>
-              <div>
-                <dt>저장된 대화</dt>
-                <dd>{s.chats}개</dd>
-              </div>
-            </dl>
-            <button type="button" className="row-link" onClick={() => push({ name: 'notebook', tripId: trip.id })}>
-              수첩 펼치기 · 저장된 대화 보기
-              <img src={chevronRight20} alt="" width={20} height={20} />
-            </button>
+            <p className="notebook-meta">{tripDateRange(trip, '–')} · 여행이 끝났어요</p>
             <button
               type="button"
-              className="btn-small btn-small-ghost"
-              onClick={() => setDeleting(trip)}
-              aria-label={`${trip.destination?.city ?? '여행'} 삭제`}
+              className="btn-primary"
+              disabled={saving === trip.serverId}
+              onClick={() => trip.serverId != null && void saveToNotebook(trip.serverId)}
             >
-              삭제
+              {saving === trip.serverId ? '저장하는 중…' : '수첩에 저장하기'}
             </button>
           </article>
-        );
-      })}
+        ))}
+
+      {books.state === 'ready' && books.notebooks.length === 0 && books.pending.length === 0 && (
+        <p className="empty-day">여행이 끝나면 여기에 수첩이 만들어져요.</p>
+      )}
+
+      {books.state === 'ready' &&
+        books.notebooks.map((book) => {
+          const trip = getTrip(`trip_${book.trip.id}`) ?? fromTripDTO(book.trip);
+          const s = stats(trip);
+          return (
+            <article key={trip.id} className="notebook-card">
+              <DestinationThumb destination={trip.destination} className="notebook-photo" />
+              <span className="chip chip-soft">
+                {destinationLabel(trip.destination)} / {tripStatus(trip)}
+              </span>
+              <h3>{tripTitle(trip)}</h3>
+              <p className="notebook-meta">
+                {tripDateRange(trip, '–')} · {s.days ? `${s.days - 1}박 ${s.days}일` : ''} · {1 + trip.companions.length}명
+              </p>
+              <dl className="notebook-stats">
+                <div>
+                  <dt>날짜별 기록</dt>
+                  <dd>{book.dayCount}일</dd>
+                </div>
+                <div>
+                  <dt>만난 인연</dt>
+                  <dd>{s.people}명</dd>
+                </div>
+                <div>
+                  <dt>그날의 기억</dt>
+                  <dd>{book.photoCount}장</dd>
+                </div>
+              </dl>
+              <button type="button" className="row-link" onClick={() => push({ name: 'notebook', tripId: trip.id })}>
+                수첩 펼치기
+                <img src={chevronRight20} alt="" width={20} height={20} />
+              </button>
+              <button
+                type="button"
+                className="btn-small btn-small-ghost"
+                onClick={() => setDeleting(trip)}
+                aria-label={`${trip.destination?.city ?? '여행'} 삭제`}
+              >
+                삭제
+              </button>
+            </article>
+          );
+        })}
 
       <section className="settings-group" aria-labelledby="settings-group-title">
         <h2 id="settings-group-title" className="guidance-title settings-group-title">
@@ -186,7 +263,7 @@ export function MyProfile() {
           </button>
           <button type="button" className="row-link" onClick={() => push({ name: 'settings', section: 'privacy' })}>
             <img src={shieldCheck} alt="" width={22} height={22} />
-            공개 범위·대화 보관 설정
+            공개 범위·수첩 저장 설정
             <img src={chevronRight20} alt="" width={20} height={20} />
           </button>
           <button type="button" className="row-link" onClick={() => push({ name: 'settings', section: 'color' })}>
@@ -217,12 +294,14 @@ export function MyProfile() {
       {deleting && (
         <ConfirmDialog
           title="여행을 삭제할까요?"
-          message={`${deleting.destination?.city ?? '이'} 여행과 작성한 일정이 모두 삭제돼요.`}
+          message={`${deleting.destination?.city ?? '이'} 여행의 일정과 수첩(한 문장 · 그날의 기억)이 모두 삭제돼요.`}
           confirmLabel="삭제"
           danger
           onCancel={() => setDeleting(null)}
           onConfirm={() => {
             deleteTrip(deleting.id);
+            // 목록에서도 바로 빼기 (서버는 수첩 · 사진까지 지운다)
+            setBooks((b) => (b.state === 'ready' ? { ...b, notebooks: b.notebooks.filter((n) => `trip_${n.trip.id}` !== deleting.id) } : b));
             setDeleting(null);
             showToast('여행을 삭제했어요.');
           }}
