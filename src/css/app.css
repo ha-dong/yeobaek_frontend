@@ -4572,10 +4572,10 @@ button.rail-card:hover {
 
 .map-link {
   align-self: flex-start;
-  padding: 0;
+  padding: 6px 0; /* //수정 0 → 위아래 6px: 손가락으로 누르기 쉽게 */
   border: 0;
   background: transparent;
-  font-size: 9px;
+  font-size: 14px; /* //수정 9px → 14px: 휴대폰에서 알아보기 쉽게 */
   font-weight: 700;
   color: #000000;
 }
@@ -4955,6 +4955,22 @@ button.rail-card:hover {
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+/* //추가 참여자 창: 다른 참여자 이름 줄을 누르면 회원 프로필로 (버튼 기본 모양 지우기) */
+.people-head-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.people-head-link:focus-visible {
+  outline: 2px solid var(--brand-700);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 
 .people-card strong {
@@ -5715,8 +5731,80 @@ button.rail-card:hover {
   /* 아래쪽이 자연스럽게 사라지게 해서 더 있다는 걸 보여 준다 */
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
-  scrollbar-width: thin;
-  scrollbar-color: var(--brand-300) transparent;
+  /* //수정 scrollbar-width · scrollbar-color 를 지움: 이 둘이 있으면 크롬이 아래 ::-webkit-scrollbar(▲▼ 없는 막대)를 무시함 */
+}
+
+/* //추가 스크롤바: 위▲ · 아래▼ 버튼 없이 막대만 (모임 목록 · 참여 중인 모임 · 대화방) */
+.gathering-scroll::-webkit-scrollbar,
+.conn-joined-list::-webkit-scrollbar,
+.chat-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.gathering-scroll::-webkit-scrollbar-button,
+.conn-joined-list::-webkit-scrollbar-button,
+.chat-list::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.gathering-scroll::-webkit-scrollbar-track,
+.conn-joined-list::-webkit-scrollbar-track,
+.chat-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.gathering-scroll::-webkit-scrollbar-thumb,
+.conn-joined-list::-webkit-scrollbar-thumb,
+.chat-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--brand-300);
+}
+
+/* 파이어폭스는 ::-webkit-scrollbar 를 모름 → 얇은 막대만 (원래 ▲▼ 버튼이 없음) */
+@supports not selector(::-webkit-scrollbar) {
+  .gathering-scroll,
+  .conn-joined-list,
+  .chat-list {
+    scrollbar-width: thin;
+    scrollbar-color: var(--brand-300) transparent;
+  }
+}
+
+/* //추가 인연 화면: 참여 중인 모임 (목록 맨 위 고정, 아래 '지도에서 보이는 모임' 과 따로) */
+.conn-joined {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 50%; /* 접힌(일부) 패널에서도 아래 목록이 보이게 패널 높이의 절반까지만 */
+  padding-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--brand-700) 18%, transparent); /* 아래 목록과 구분선 */
+}
+
+.conn-joined .conn-group-title {
+  margin-top: 4px;
+}
+
+.conn-joined-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  max-height: 272px; /* 카드 2개 높이까지만, 더 많으면 이 안에서만 스크롤 */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+}
+
+.conn-joined-list .gathering-card {
+  flex-shrink: 0;
+}
+
+.conn-joined-list:focus-visible {
+  outline: 2px solid var(--brand-700);
+  outline-offset: 2px;
 }
 
 .gathering-scroll:focus-visible {
@@ -6301,8 +6389,14 @@ button.rail-card:hover {
   --panel-peek: 58px;
 }
 
-.conn-stage.is-closed .gathering-scroll {
+.conn-stage.is-closed .gathering-scroll,
+.conn-stage.is-closed .conn-joined {
   display: none;
+}
+
+/* //추가 인연 지도: 고른 마커 이름표 글자는 진한 색 (노랑 글자는 흰 바탕에서 안 읽혀서 테두리만 마커 색) */
+.screen[data-frame='Mobile 16 Connections'] .map-marker.is-selected .map-marker-text {
+  color: var(--ink-900);
 }
 
 .conn-stage .map-fab,
@@ -7121,49 +7215,10 @@ button.map-marker {
    Mobile 16 - 인연 페이지 테마 연동
    ============================================ */
 
-/* 접힌 상태: 그레이 배경 */
+/* //수정 접힌 상태 · 펼친 상태 모두 그레이 칸 (전에는 펼치면 투명해져서 지도가 비쳐 보였음) */
 .screen[data-frame='Mobile 16 Connections']
-.conn-stage:not(.is-expanded) .gathering-panel {
+.conn-stage .gathering-panel {
   background-color: #eceef1;
-}
-
-/* 펼친 상태: 컬러 조합과 상관없이 항상 투명 */
-.screen[data-frame='Mobile 16 Connections']
-.conn-stage.is-expanded .gathering-panel {
-  background: transparent;
-  box-shadow: none;
-}
-
-/* 투명해진 패널 위에서 지도 위 글자가 읽히도록 흰 반투명 배경 */
-.screen[data-frame='Mobile 16 Connections']
-.conn-stage.is-expanded .empty-day {
-  background: rgba(255, 255, 255, 0.92);
-}
-
-.screen[data-frame='Mobile 16 Connections']
-.conn-stage.is-expanded .conn-group-title,
-.screen[data-frame='Mobile 16 Connections']
-.conn-stage.is-expanded .conn-group-note,
-.screen[data-frame='Mobile 16 Connections']
-.conn-stage.is-expanded .conn-footnote {
-  width: fit-content;
-  padding: 6px 12px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.92);
-}
-
-.screen[data-frame='Mobile 16 Connections']
-.conn-stage.is-expanded .conn-footnote {
-  padding: 8px 12px;
-  margin-left: auto;
-  margin-right: auto;
-}
-
-.screen[data-frame='Mobile 16 Connections']
-.conn-stage.is-expanded .panel-count {
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.92);
 }
 
 /* 모임 카드는 흰색으로 유지 */

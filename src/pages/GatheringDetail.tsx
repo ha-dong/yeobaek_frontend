@@ -15,6 +15,7 @@ import {
   heart,
   heartWhite,
   mapPin22,
+  mapWhite, // //추가 정보 칸의 지도 아이콘 버튼 (누르면 모임 위치 지도)
   messageWhite,
   shieldCheck,
   sun,
@@ -151,6 +152,14 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
     else showToast('이 모임은 지도 위치가 없어요. 장소 이름으로 확인해 주세요.'); // 예시 모임 · 지도 없이 만든 모임
   };
 
+  // //수정 "지도 확인" 글자 → 정보 칸 안 장소 줄 오른쪽의 지도 아이콘 버튼 (누르면 지도 열기는 그대로)
+  //  식사 모임 · 관광지 모임 카드가 같이 씀. "모임 취향" 줄은 없앰
+  const mapButton = (
+    <button type="button" className="info-map-button" onClick={openMap} aria-label="지도 확인" title="지도 확인">
+      <img src={mapWhite} alt="" width={22} height={22} />
+    </button>
+  );
+
   const setStatus = async (next: 'open' | 'close' | 'ended') => { // //추가 PATCH /api/together/{번호}/status 를 부르고 화면을 서버 값으로 맞춤
     if (!g.serverId || busy) return; // //추가 서버 모임만 · 요청 중이면 무시 (두 번 누르기 방지)
     setBusy(true);
@@ -221,10 +230,8 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
                 {g.meetNote}
               </span>
             </div>
+            {mapButton}{/* //추가 지도 아이콘 (식사 모임) */}
           </div>
-          <button type="button" className="map-link" onClick={openMap}>{/* //추가 식사 모임에도 같은 링크 → openMap */}
-            › 지도로 확인해보아요
-          </button>
           {g.extraNote && <p className="info-extra">{g.extraNote}</p>}
         </section>
       ) : (
@@ -232,21 +239,18 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
           <p className="info-date">
             {formatMDW(g.date)} · {g.start}–{g.end}
           </p>
-          <div className="info-inner">
-            <div className="info-line">
-              <img src={mapPin22} alt="" width={18} height={18} />
-              <div>
-                <strong>{g.place}</strong>
-                <span>
-                  {g.placeDetail}
-                  <br />
-                  {g.meetNote}
-                </span>
-              </div>
+          {/* //수정 안쪽 둥근 칸(info-inner) 을 없애고 바깥 칸(info-card) 하나에 바로 넣음 (식사 모임과 같은 모양) */}
+          <div className="info-line">
+            <img src={mapPin22} alt="" width={18} height={18} />
+            <div>
+              <strong>{g.place}</strong>
+              <span>
+                {g.placeDetail}
+                <br />
+                {g.meetNote}
+              </span>
             </div>
-            <button type="button" className="map-link" onClick={openMap}>{/* //수정 "준비 중" 안내 → 모임장이 정한 위치 보기 */}
-              › 지도로 확인해보아요
-            </button>
+            {mapButton}{/* //추가 지도 아이콘 (관광지 모임) */}
           </div>
         </section>
       )}
@@ -285,7 +289,7 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
                     <button
                       type="button"
                       className="people-link"
-                      onClick={() => push({ name: 'member', memberId: m.memberId, nickname: m.nickname, gatheringId: g.id })}
+                      onClick={() => push({ name: 'member', memberId: m.memberId, nickname: m.nickname, gatheringId: g.id })} // //수정 회원 번호로 프로필 열기 (예시 모임은 닉네임)
                       aria-label={`${m.nickname} 프로필 보기`}
                     >
                       {inner}

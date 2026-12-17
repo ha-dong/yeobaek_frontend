@@ -18,6 +18,7 @@ import { GatheringPlacePicker } from './GatheringPlacePicker'; // //추가 "지�
 import { getSessionUser } from '../lib/session';
 import { mapProviderOf, tripDates, useTrips } from '../lib/tripStore';
 import { GatheringKind, useWorld } from '../lib/worldStore';
+import { MAX_TASTES, TASTES } from '../lib/tastes'; // //수정 취향 목록 · 최대 개수를 공용 파일로 옮김 (인연 화면 취향 검색과 같이 씀)
 
 const MAX_PHOTOS = 1; // //수정 10장 → 1장 (대표사진 하나만)
 const MIN_PEOPLE = 2; // //추가 최대 인원 슬라이더 시작값 (모임장인 나 + 참여자 1명)
@@ -30,6 +31,7 @@ interface Form {
   kind: GatheringKind | null;
   distance: '근처' | '다른 지역' | null;
   maxPeople: string;
+  tastes: string[]; // //추가 고른 여행 취향 (최대 5개)
   place: string;
   // [지도] //수정 주석 해제 : 지도에서 고른 장소 한 곳 (이름 · 주소 · 좌표). 아직 안 골랐으면 null
   picked: Place | null;
@@ -45,6 +47,7 @@ const EMPTY: Form = {
   kind: null,
   distance: null,
   maxPeople: '',
+  tastes: [], // //추가 처음엔 아무것도 안 고름
   place: '',
   // [지도] //수정 주석 해제 : 처음에는 고른 장소 없음
   picked: null,
@@ -103,6 +106,7 @@ export function GatheringCreate() {
   //  비유: 엘리베이터 버튼을 연타해도 한 번만 부르는 것처럼, 두 번 눌러 모임이 2개 생기는 걸 막아요
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const [tasteFull, setTasteFull] = useState(false); // //추가 5개를 고른 뒤 또 누르면 true → "5개 넘으면 더 이상 고를 수 없어요." 안내
   const [dragOver, setDragOver] = useState(false); // //추가 [끌어다 놓기] 사진을 끌고 사진 줄 위에 올라와 있는지 → 점선 강조
 
   // 화면을 나갔다 와도 입력값이 남도록 임시 저장
@@ -115,6 +119,20 @@ export function GatheringCreate() {
   const mapProvider = trip ? mapProviderOf(trip) : 'kakao';
   const dateOptions = trip && tripDates(trip).length ? tripDates(trip) : Array.from({ length: 7 }, (_, i) => addDays(todayISO(), i));
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
+  const tastes = form.tastes ?? []; // //추가 예전에 저장된 임시 글(취향 칸 없음)도 안전하게
+  // //추가 취향 고르기 · 풀기. 5개를 고른 상태에서 새 취향을 누르면 고르지 않고 안내만 보여 줌
+  const toggleTaste = (t: string) => {
+    if (tastes.includes(t)) {
+      set({ tastes: tastes.filter((x) => x !== t) });
+      setTasteFull(false);
+      return;
+    }
+    if (tastes.length >= MAX_TASTES) {
+      setTasteFull(true);
+      return;
+    }
+    set({ tastes: [...tastes, t] });
+  };
 
   const max = Number(form.maxPeople);
   const people = max >= MIN_PEOPLE && max <= MAX_PEOPLE ? max : MIN_PEOPLE; // //수정 슬라이더 값: 아직 안 밀었으면(빈칸) 2명부터 시작 (전에는 0 = 안 정함)
@@ -203,7 +221,8 @@ export function GatheringCreate() {
       togetherContent: form.description.trim(),
       togetherPurpose: form.kind === 'dining' ? 'meal' : 'spot', // 조건 ? 참일 때 : 거짓일 때
       togetherArea: form.distance === '근처' ? 'near' : 'other',
-      togetherMaxMember: people, // //수정 max → people (슬라이더를 안 밀었으면 화면에 보이는 2명 그대로 보냄)
+      togetherMaxMember: people,
+      togetherTastes: tastes.length ? tastes.join(',') : null, // //추가 ['힐링', '디저트'] → "힐링,디저트" (안 골랐으면 null) // //수정 max → people (슬라이더를 안 밀었으면 화면에 보이는 2명 그대로 보냄)
       // //수정 togetherPlace → placeName : 백엔드 TogetherDTO 필드 이름과 똑같이 맞춤 (다르면 서버가 값을 버려 null 로 저장됨)
       //  form.place = 화면의 "모이는 위치" 입력칸 값. 비어 있으면 위의 errors.place 검사에서 이미 막혀요
       placeName: form.place.trim(),
@@ -353,6 +372,28 @@ export function GatheringCreate() {
         })}
       </div>
       {show('kind') && <p className="inline-error">{show('kind')}</p>}
+
+      {/* //추가 모임의 여행 취향: 최대 5개. 고른 개수를 제목의 ( n / 5 ) 로 보여 줌 (최대 인원 설정과 같은 모양) */}
+      <div className="form-block">
+        <span className="form-title" id="taste-title">
+          모임의 여행 취향 (<b className="people-now">{tastes.length}</b> / {MAX_TASTES})
+        </span>
+        <div className="purpose-chips taste-chips" role="group" aria-labelledby="taste-title">
+          {TASTES.map((t) => {
+            const on = tastes.includes(t);
+            return (
+              <button key={t} type="button" aria-pressed={on} className={`purpose-chip ${on ? 'is-on' : ''}`} onClick={() => toggleTaste(t)}>
+                {t}
+              </button>
+            );
+          })}
+        </div>
+        {tasteFull ? (
+          <span className="inline-error" role="status">5개 넘으면 더 이상 고를 수 없어요.</span>
+        ) : (
+          <span className="form-help">고른 취향은 모임 상세 화면에서 참여자가 볼 수 있어요.</span>
+        )}
+      </div>
 
       {/* //수정 최대 인원: 숫자 입력칸 → 슬라이더. 옆으로 밀면 제목의 ( n / 6 ) 숫자가 바로 바뀜 */}
       <label className="form-block">

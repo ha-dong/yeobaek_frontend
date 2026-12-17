@@ -7,7 +7,7 @@ import { Avatar } from '../components/WorldParts'; // //추가 참여자 프로�
 import { useAppState } from '../lib/appState';
 import { fromISO, weekday } from '../lib/dates';
 import { Route, useNav } from '../lib/navigation';
-import { leaveTogether } from '../api/together'; // //추가 대화방 메뉴의 "모임 나가기" 를 서버에도 알림 → 인원 -1 (전에는 화면 메모리에서만 나갔음)
+import { fetchTogether, leaveTogether, toGathering } from '../api/together'; // //수정 fetchTogether · toGathering 추가 (참여자 창을 열 때 명단 새로 받기) // //추가 대화방 메뉴의 "모임 나가기" 를 서버에도 알림 → 인원 -1 (전에는 화면 메모리에서만 나갔음)
 // [채팅 시작] 켤 때 아래 2줄의 // 를 지우세요
 import { fetchChatMessages, sendChatMessage, ServerChatMessage, toChatMessage } from '../api/chat'; // 서버 대화 읽기 · 보내기(연결 끊겼을 때) · 화면 모양으로 바꾸기 (api/chat.ts)
 import { isChatConnected, onChatConnection, onChatEvent, sendChat } from '../lib/chatSocket'; // //추가 웹소켓: 연결 상태 · 소식 받기 · 보내기
@@ -142,8 +142,9 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
   const autosave = world.profile.privacy.autosave;
   // //추가 참여자 창 목록: 나 + 다른 참여자, 모임장이 맨 앞
   const participants = [
-    { key: 'me', nickname: me, avatar: world.profile.avatar, host: !!g.mine, joinedAt: g.myJoinedAt },
-    ...g.members.map((m, i) => ({ key: `m${i}`, nickname: m.nickname, avatar: m.avatar ?? 'initial', host: m.role === '모임장', joinedAt: m.joinedAt })), // //수정 상대가 올린 프로필 사진 (없으면 첫 글자)
+    { key: 'me', memberId: undefined as number | undefined, nickname: me, avatar: world.profile.avatar, host: !!g.mine, joinedAt: g.myJoinedAt },
+    // //수정 memberId 추가 → 누르면 회원 번호로 프로필 열기. key 도 순서 대신 회원 번호로 (예시 모임은 번호가 없어 순서)
+    ...g.members.map((m, i) => ({ key: m.memberId != null ? `id${m.memberId}` : `m${i}`, memberId: m.memberId, nickname: m.nickname, avatar: m.avatar ?? 'initial', host: m.role === '모임장', joinedAt: m.joinedAt })), // //수정 상대가 올린 프로필 사진 (없으면 첫 글자)
   ].sort((a, b) => Number(b.host) - Number(a.host));
 
   const submit = (e: FormEvent) => {
@@ -206,6 +207,14 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
           const screen = btn?.closest('.screen');
           if (btn && screen) setPeopleTop(btn.getBoundingClientRect().bottom - screen.getBoundingClientRect().top + 8);
           setPeople(true);
+          // //추가 창을 열 때마다 서버에서 참여자 명단을 다시 받음 → 다른 사람이 바꾼 닉네임 · 프로필 사진이 바로 보임
+          //  (서버 TogetherMemberMapper 는 tbl_member 를 그때그때 join 해서 지금 닉네임을 줌. 받기 전까지는 갖고 있던 명단을 먼저 보여 줌)
+          if (serverId) {
+            void fetchTogether(serverId).then((r) => {
+              if (!r.ok) return;
+              world.putServerGathering(toGathering(r.together, myId, r.members), r.members.some((m) => m.memberId === myId));
+            });
+          }
         }}
       >
         <img src={users} alt="" width={20} height={20} />
@@ -227,13 +236,26 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
             {participants.map((p) => (
               <li key={p.key} className="people-card">
                 {/* //수정 프로필 + 이름을 한 줄로 → 그 아래 모임장 → 시간 */}
-                <div className="people-head">
-                  <Avatar nickname={p.nickname} avatar={p.avatar} size={28} />
-                  <strong>
-                    {p.nickname}
-                    {p.key === 'me' ? ' (나)' : ''}
-                  </strong>
-                </div>
+                {/* //수정 다른 참여자는 눌러서 회원 프로필로 (회원 번호가 있으면 번호로, 예시 모임은 닉네임으로) */}
+                {p.key === 'me' ? (
+                  <div className="people-head">
+                    <Avatar nickname={p.nickname} avatar={p.avatar} size={28} />
+                    <strong>{p.nickname} (나)</strong>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="people-head people-head-link"
+                    onClick={() => {
+                      setPeople(false);
+                      push({ name: 'member', memberId: p.memberId, nickname: p.nickname, gatheringId: g.id });
+                    }}
+                    aria-label={`${p.nickname} 프로필 보기`}
+                  >
+                    <Avatar nickname={p.nickname} avatar={p.avatar} size={28} />
+                    <strong>{p.nickname}</strong>
+                  </button>
+                )}
                 {/* //수정 모임장이 아니면 '참여자' 로 표시 */}
                 <span className={`people-badge ${p.host ? '' : 'is-member'}`}>{p.host ? '모임장' : '참여자'}</span>
                 <span className="people-time">{joinedTime(p.joinedAt)}</span>
@@ -245,7 +267,8 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
 
       <ol className="chat-list" aria-label="대화 내용" aria-live="polite" ref={listRef}>
         {messages.map((m) => (
-          <Bubble key={m.id} m={m} me={me} onAuthor={(nickname, memberId) => push({ name: 'member', memberId, nickname, gatheringId: g.id })} />
+          // //수정 닉네임 → 회원 번호(memberId)로 프로필 열기 (예시 대화는 번호가 없어 닉네임으로)
+          <Bubble key={m.id} m={m} me={me} onAuthor={(a) => push({ name: 'member', memberId: a.memberId, nickname: a.author, gatheringId: g.id })} />
         ))}
       </ol>
 
@@ -332,7 +355,8 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
   );
 }
 
-export function Bubble({ m, me, onAuthor }: { m: ChatMessage; me: string; onAuthor?: (nickname: string, memberId?: number) => void }) {
+// //수정 onAuthor 에 닉네임 대신 메시지 전체를 넘김 → 부르는 쪽이 m.memberId(회원 번호)로 프로필을 열 수 있음
+export function Bubble({ m, me, onAuthor }: { m: ChatMessage; me: string; onAuthor?: (m: ChatMessage) => void }) {
   const mine = m.author === '__me';
   // [채팅 시작] 켤 때 아래 줄의 // 를 지우세요
   if (m.author === '__notice') return <li className="chat-date">{m.text}</li>; // "OO님이 들어왔어요." 안내는 말풍선 대신 가운데 작은 글씨
@@ -340,7 +364,7 @@ export function Bubble({ m, me, onAuthor }: { m: ChatMessage; me: string; onAuth
   return (
     <li className={`bubble-row ${mine ? 'is-mine' : ''}`}>
       {!mine && onAuthor ? (
-        <button type="button" className="bubble-author bubble-author-link" onClick={() => onAuthor(m.author, m.authorId)} aria-label={`${m.author} 프로필 보기`}>
+        <button type="button" className="bubble-author bubble-author-link" onClick={() => onAuthor(m)} aria-label={`${m.author} 프로필 보기`}>
           {m.author}
           {m.role ? ` · ${m.role}` : ''}
         </button>
