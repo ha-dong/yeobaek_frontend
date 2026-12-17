@@ -61,7 +61,7 @@ export function ChatArchive({ route }: { route: Extract<Route, { name: 'archive'
                 key={m.id}
                 m={m}
                 me={world.profile.nickname}
-                onAuthor={(nickname) => push({ name: 'member', nickname })}
+                onAuthor={(a) => push({ name: 'member', memberId: a.memberId, nickname: a.author })} // //수정 회원 번호가 있으면 번호로 프로필 열기
               />
             ))}
           </ol>

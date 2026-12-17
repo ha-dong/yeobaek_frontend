@@ -57,6 +57,7 @@ export interface ServerTogether {
   togetherPurpose: TogetherPurpose;
   togetherArea: TogetherArea;
   togetherMaxMember: number;      // 최대 인원 (2~6)
+  togetherTastes?: string | null; // //추가 모임 여행 취향 (쉼표로 이음, 최대 5개). 안 골랐으면 null
   togetherStartDate: string;      // 시작 시각, 예: "2026-11-10T09:00:00"
   togetherEndDate: string;        // 끝 시각
   togetherStatus: TogetherStatus;
@@ -96,6 +97,7 @@ export interface CreateTogetherRequest {
   togetherPurpose: TogetherPurpose;
   togetherArea: TogetherArea;
   togetherMaxMember: number;
+  togetherTastes?: string | null; // //추가 모임 여행 취향 "힐링,디저트" (백엔드 TogetherDTO.togetherTastes) · 안 골랐으면 null
   placeId?: number | null; // [지도] //수정 주석 해제 : 지도에서 고른 장소 번호(POST /api/places 로 받음) → tbl_get_together.place_id → 참여자가 지도로 확인
   // //수정 togetherPlace → placeName (백엔드 TogetherDTO 의 placeName 칸으로 들어가요)
   placeName: string;
@@ -260,7 +262,7 @@ export function toGathering(t: ServerTogether, myId: number | null, members: Ser
   // 참여자 목록 → 화면 참여자 모양. 나는 빼고, 모임장(host)에는 '모임장' 표시
   const others: Member[] = members
     .filter((m) => m.memberId !== myId)
-    .map((m) => ({ nickname: m.memberAlias, role: m.togetherRole === 'host' ? '모임장' : undefined, joinedAt: m.createdDatetime, avatar: m.avatarUrl ?? undefined })); // //수정 joinedAt(들어온 시간) · avatar(프로필 사진) 추가
+    .map((m) => ({ memberId: m.memberId, nickname: m.memberAlias, role: m.togetherRole === 'host' ? '모임장' : undefined, joinedAt: m.createdDatetime, avatar: m.avatarUrl ?? undefined })); // //수정 joinedAt(들어온 시간) · avatar(프로필 사진) 추가
 
   // 지금 인원: 서버가 세어 준 값(memberCount)이 있으면 그걸 쓰고,
   //  없으면(백엔드 미반영) 참여자 목록 길이로 대신해요
@@ -290,6 +292,7 @@ export function toGathering(t: ServerTogether, myId: number | null, members: Ser
     placeDetail: t.placeAddress || (t.placeId ? '지도에서 고른 장소' : '장소를 지도에서 고르지 않았어요'),
     meetNote: `${start} ${place}에서 만나요.`,
     maxPeople: t.togetherMaxMember,
+    tastes: t.togetherTastes ? t.togetherTastes.split(',').filter(Boolean) : [], // //추가 "힐링,디저트" → ['힐링', '디저트'] (상세 화면 "모임의 취향을 확인해보아요")
     photo: t.coverFileId ? photoUrl(t.coverFileId) : undefined, // //추가 대표 사진 → 카드 · 상세 맨 위 큰 사진 (gatheringPhoto 가 그대로 씀)
     photos: t.photoIds?.map(photoUrl), // //추가 사진 전부 → 상세 화면 사진 줄
     members: others,
