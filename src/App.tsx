@@ -24,6 +24,11 @@ import { RecommendResult } from './pages/RecommendResult';
 import { ScheduleList } from './pages/ScheduleList';
 import { MemberProfile } from './pages/MemberProfile';
 import { FriendList } from './pages/FriendList';
+import { PostDetail } from './pages/PostDetail';
+import { PostEdit } from './pages/PostEdit';
+import { PostList } from './pages/PostList';
+import { NotebookList } from './pages/NotebookList';
+import { SharedTrip } from './pages/SharedTrip';
 import { Settings } from './pages/Settings';
 import { RecommendList } from './pages/RecommendList';
 import { CheckInbox } from './pages/CheckInbox';
@@ -70,6 +75,8 @@ function CurrentScreen() {
       return <ScheduleList />;
     case 'dayPlan':
       return <ScheduleDay key={route.tripId} route={route} />;
+    case 'sharedTrip':
+      return <SharedTrip key={route.tripId} route={route} />;
     case 'nearby':
       return <Recommend key={`${route.tripId}-${route.day}`} route={route} />;
     case 'suggestions':
@@ -85,7 +92,9 @@ function CurrentScreen() {
     case 'chat':
       return <GatheringChat key={route.id} route={route} />;
     case 'profile':
-      return <MyProfile />;
+      return <MyProfile route={route} />;
+    case 'notebooks':
+      return <NotebookList />;
     case 'notebook':
       return <Notebook key={route.tripId} route={route} />;
     case 'archive':
@@ -96,6 +105,12 @@ function CurrentScreen() {
       return <Settings route={route} />;
     case 'friends':
       return <FriendList />;
+    case 'posts':
+      return <PostList route={route} />;
+    case 'post':
+      return <PostDetail key={route.id} route={route} />;
+    case 'postEdit':
+      return <PostEdit key={route.id ?? 'new'} route={route} />;
     case 'member':
       return <MemberProfile key={route.memberId ?? route.nickname} route={route} />;
     default:

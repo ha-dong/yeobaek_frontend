@@ -23,7 +23,9 @@ import {
   useDestinations,
 } from '../lib/destinations';
 import { Route, useNav } from '../lib/navigation';
-import { getSessionUser } from '../lib/session';
+import { FriendDTO } from '../api/friends';
+import { CompanionMemberPicker } from '../components/CompanionMemberPicker';
+import { useMyNickname } from '../lib/useMyNickname';
 import { activitiesOutsideRange, Companion, emptyTrip, newId, useTrips } from '../lib/tripStore';
 
 const MAX_PEOPLE = 10;
@@ -38,7 +40,7 @@ export function TripCreate({ route }: { route: Extract<Route, { name: 'newTrip' 
   useEffect(() => {
     if (!draft) startNewTrip();
   }, [draft, startNewTrip]);
-  const me = getSessionUser()?.name ?? '나';
+  const me = useMyNickname();
   const { list: destinations } = useDestinations();
 
   const initialMonth = useMemo(() => {
@@ -427,6 +429,9 @@ function DestinationPicker({
   );
 }
 
+/** 동행 시트에서 회원 이름 아래에 보여 주는 초대 상태 */
+const INVITE_TEXT = { new: '다음 단계에서 초대가 가요', pending: '초대 대기 중', done: '함께해요', reject: '초대를 거절했어요' };
+
 function CompanionsSheet({
   me,
   initial,
@@ -440,7 +445,20 @@ function CompanionsSheet({
 }) {
   const [list, setList] = useState<Companion[]>(initial.length ? initial : []);
   const [submitted, setSubmitted] = useState(false);
+  const [picking, setPicking] = useState(false); // 여백 회원 찾기를 펼쳤는지
   const total = list.length + 1;
+  const blank = list.findIndex((c) => c.memberId == null && !c.name.trim()); // 이름을 아직 안 적은 첫 칸
+
+  /** 회원 추가: 빈 칸이 있으면 그 칸을 채우고, 없으면 한 명 늘린다 */
+  const addMember = (m: FriendDTO) => {
+    const member: Companion = { id: newId('cmp'), memberId: m.memberId, name: m.alias || '여백 회원', relation: '선택 안 함' };
+    setList((l) => {
+      if (l.some((c) => c.memberId === m.memberId)) return l;
+      const at = l.findIndex((c) => c.memberId == null && !c.name.trim());
+      if (at >= 0) return l.map((c, i) => (i === at ? { ...member, relation: c.relation } : c));
+      return l.length + 1 < MAX_PEOPLE ? [...l, member] : l;
+    });
+  };
 
   const setCount = (n: number) => {
     const target = Math.max(1, Math.min(MAX_PEOPLE, n)) - 1;
@@ -485,6 +503,17 @@ function CompanionsSheet({
         </button>
       </div>
 
+      <button type="button" className="btn-outline companion-add" aria-expanded={picking} onClick={() => setPicking((v) => !v)}>
+        {picking ? '회원 찾기 닫기' : '여백 회원 추가'}
+      </button>
+      {picking && (
+        <CompanionMemberPicker
+          addedIds={list.flatMap((c) => (c.memberId == null ? [] : [c.memberId]))}
+          full={blank < 0 && total >= MAX_PEOPLE}
+          onAdd={addMember}
+        />
+      )}
+
       <ul className="companion-list">
         <li className="companion-row is-me">
           <span className="companion-index">1</span>
@@ -495,23 +524,35 @@ function CompanionsSheet({
           return (
             <li className="companion-row" key={c.id}>
               <span className="companion-index">{i + 2}</span>
-              <div className={`field ${invalid ? 'field-error' : ''}`}>
-                <label className="sr-only" htmlFor={`cmp-name-${c.id}`}>
-                  동행자 {i + 1} 이름
-                </label>
-                <div className="field-input">
-                  <input
-                    id={`cmp-name-${c.id}`}
-                    placeholder="이름"
-                    value={c.name}
-                    maxLength={20}
-                    aria-invalid={invalid || undefined}
-                    onChange={(e) =>
-                      setList((l) => l.map((x) => (x.id === c.id ? { ...x, name: e.target.value } : x)))
-                    }
-                  />
+              {c.memberId != null ? (
+                <div className="companion-member">
+                  <span>
+                    <strong>{c.name}</strong>
+                    <small>{INVITE_TEXT[c.status ?? 'new']}</small>
+                  </span>
+                  <button type="button" onClick={() => setList((l) => l.filter((x) => x.id !== c.id))} aria-label={`${c.name} 동행에서 빼기`}>
+                    ×
+                  </button>
                 </div>
-              </div>
+              ) : (
+                <div className={`field ${invalid ? 'field-error' : ''}`}>
+                  <label className="sr-only" htmlFor={`cmp-name-${c.id}`}>
+                    동행자 {i + 1} 이름
+                  </label>
+                  <div className="field-input">
+                    <input
+                      id={`cmp-name-${c.id}`}
+                      placeholder="이름"
+                      value={c.name}
+                      maxLength={20}
+                      aria-invalid={invalid || undefined}
+                      onChange={(e) =>
+                        setList((l) => l.map((x) => (x.id === c.id ? { ...x, name: e.target.value } : x)))
+                      }
+                    />
+                  </div>
+                </div>
+              )}
               <label className="sr-only" htmlFor={`cmp-rel-${c.id}`}>
                 동행자 {i + 1} 관계
               </label>
@@ -540,7 +581,7 @@ function CompanionsSheet({
           동행자 이름을 모두 입력해 주세요.
         </p>
       )}
-      <p className="sheet-note">관계는 선택이며 연락처·숙소 정보는 비공개예요.</p>
+      <p className="sheet-note">여백 회원에게는 다음 단계로 넘어갈 때 바로 초대가 가고, 수락하면 이 일정을 볼 수 있어요. 관계는 나만 볼 수 있어요.</p>
     </BottomSheet>
   );
 }

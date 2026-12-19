@@ -1,8 +1,10 @@
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { fetchPosts, PostDTO } from '../api/posts';
 import { destinationLabel } from '../lib/destinations';
+import { PostCard } from '../components/PostCard';
 import { ScreenShell } from '../components/ScreenShell';
 import { BellButton, BottomNav, ConfirmDialog } from '../components/TripParts';
-import { calendarDays, clover, house, plusWhite, sparkles, users } from '../components/icons';
+import { calendarDays, clover, house, plusWhite, users } from '../components/icons';
 import suitcaseImage from '../assets/home-suitcase.jpg';
 import { useAppState } from '../lib/appState';
 import { formatMDW, nightsDays, todayISO } from '../lib/dates';
@@ -10,14 +12,6 @@ import { useNav } from '../lib/navigation';
 import { getSessionUser } from '../lib/session';
 import { peopleCount, Trip, useTrips } from '../lib/tripStore';
 import { useWorld } from '../lib/worldStore';
-
-/** Figma 홈의 "동행 미리보기" 예시 — 아직 등록한 동행이 없을 때 보여 주는 샘플 */
-const SAMPLE_COMPANIONS = [
-  { id: 'sample-1', name: '민준', relation: '선택' },
-  { id: 'sample-2', name: '민서', relation: '선택' },
-  { id: 'sample-3', name: '지우', relation: '친구' },
-  { id: 'sample-4', name: '하린', relation: '가족' },
-];
 
 /** Mobile 08 Home · 첫 여행을 기다리며 */
 export function Home() {
@@ -34,13 +28,8 @@ export function Home() {
   // 마지막 날이 지난 여행은 홈에서 빼고 다가오는 · 진행 중인 여행만 보여 준다 (지난 여행은 일정 목록 · 수첩에서)
   const today = todayISO();
   const upcoming = trips.filter((t) => !t.endDate || t.endDate >= today);
-  const latestCompanions =
-    trips.find((t) => t.companions.length > 0)?.companions ?? (unsavedDraft?.companions.length ? unsavedDraft.companions : null);
-  // 실제 동행을 먼저 보여 주고, 카드가 적으면 예시로 채워 가로로 넘겨 볼 수 있게 한다
-  const companions = [
-    ...(latestCompanions ?? []).map((c) => ({ ...c, sample: false })),
-    ...SAMPLE_COMPANIONS.slice(0, Math.max(0, 4 - (latestCompanions?.length ?? 0))).map((c) => ({ ...c, sample: true })),
-  ];
+  // 작성 중인 일정에 일행이 있을 때만 동행 정보를 보여 준다
+  const companions = unsavedDraft?.companions ?? [];
 
   const goNewTrip = (fresh = false) => {
     startNewTrip({ fresh });
@@ -165,58 +154,45 @@ export function Home() {
         </section>
       )}
 
-      <section className="home-ai-guide">
-        <div className="guidance-title">
-          <img src={sparkles} alt="" width={19} height={19} />
-          <h2>여행의 여백을 AI가 채워줘요</h2>
-        </div>
-        <p>
-          직접 만든 일정에 가까운 장소를 제안해요.
-          <br />
-          쉬고 싶다면 여백을 그대로 두어도 좋아요.
-        </p>
-        <p className="ai-disclaimer">ai는 실수 할 수 있습니다.</p>
-        <button type="button" className="link-button link-plain home-ai-link" onClick={openNearby}>
-          근처 추천 받아 보기 ›
-        </button>
-      </section>
+      <HomePosts />
 
       <h2 className="home-section-heading">여백에서 할 수 있는 일</h2>
 
-      <section className="companion-guide" aria-labelledby="companion-guide-title">
-        <div className="guidance-title">
-          <img src={users} alt="" width={19} height={19} />
-          <h3 id="companion-guide-title">같이가는 사람 동행 정보</h3>
-        </div>
-        <p className="companion-guide-body">
-          내 여행에는 동행의 실명과 초대 상태를 표시해요.
-          <br />
-          관계는 선택이며 연락처·숙소 정보는 비공개예요.
-        </p>
-        <CompanionCarousel count={companions.length}>
-          {companions.map((c) => (
-            <div className="companion-preview" role="listitem" key={c.id}>
-              <p className="companion-preview-head">
-                동행 미리보기
-                {c.sample && <span className="sample-badge">예시</span>}
-              </p>
-              <div className="companion-preview-row">
-                <div>
-                  <span className="companion-label">이름</span>
-                  <span className="companion-value">{c.name || '이름 미입력'}</span>
+      {companions.length > 0 && (
+        <section className="companion-guide" aria-labelledby="companion-guide-title">
+          <div className="guidance-title">
+            <img src={users} alt="" width={19} height={19} />
+            <h3 id="companion-guide-title">같이가는 사람 동행 정보</h3>
+          </div>
+          <p className="companion-guide-body">
+            작성 중인 일정에 함께하는 사람이에요.
+            <br />
+            관계는 선택이며 연락처·숙소 정보는 비공개예요.
+          </p>
+          <CompanionCarousel count={companions.length}>
+            {companions.map((c) => (
+              <div className="companion-preview" role="listitem" key={c.id}>
+                <p className="companion-preview-head">
+                  함께 가는 사람
+                </p>
+                <div className="companion-preview-row">
+                  <div>
+                    <span className="companion-label">이름</span>
+                    <span className="companion-value">{c.name || '이름 미입력'}</span>
+                  </div>
+                  <div>
+                    <span className="companion-label">관계</span>
+                    <span className="companion-value">
+                      {!c.relation || c.relation === '선택 안 함' ? '선택' : c.relation}
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <span className="companion-label">관계</span>
-                  <span className="companion-value">
-                    {!c.relation || c.relation === '선택 안 함' ? '선택' : c.relation}
-                  </span>
-                </div>
+                <p className="companion-preview-note">인연에서는 별도의 닉네임만 공개돼요.</p>
               </div>
-              <p className="companion-preview-note">인연에서는 별도의 닉네임만 공개돼요.</p>
-            </div>
-          ))}
-        </CompanionCarousel>
-      </section>
+            ))}
+          </CompanionCarousel>
+        </section>
+      )}
 
       <div className="getting-started">
         <button type="button" className="guide-tile" onClick={() => goNewTrip(false)}>
@@ -256,6 +232,52 @@ export function Home() {
         />
       )}
     </ScreenShell>
+  );
+}
+
+/** 자유게시판 미리보기 — 최근 글 3개. 더보기를 누르면 전체 목록 */
+function HomePosts() {
+  const { push } = useNav();
+  const [posts, setPosts] = useState<PostDTO[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setError(null);
+    const r = await fetchPosts({ size: 3 });
+    if (r.ok) setPosts(r.posts);
+    else setError(r.message);
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <section className="home-posts" aria-labelledby="home-posts-title">
+      <div className="section-row">
+        <h2 id="home-posts-title" className="section-title">
+          여행자들의 이야기
+        </h2>
+        <button type="button" className="link-button home-posts-more" onClick={() => push({ name: 'posts' })}>
+          더보기 ›
+        </button>
+      </div>
+      {posts?.map((p) => <PostCard key={p.id} post={p} />)}
+      {posts?.length === 0 && (
+        <button type="button" className="empty-day" onClick={() => push({ name: 'postEdit' })}>
+          아직 올라온 글이 없어요. 다녀온 곳의 이야기를 처음으로 남겨 보세요 ›
+        </button>
+      )}
+      {!posts && !error && <p className="empty-day">이야기를 불러오는 중이에요…</p>}
+      {error && (
+        <p className="empty-day" role="alert">
+          {error}{' '}
+          <button type="button" className="link-button" onClick={() => void load()}>
+            다시 불러오기
+          </button>
+        </p>
+      )}
+    </section>
   );
 }
 

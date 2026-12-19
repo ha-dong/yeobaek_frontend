@@ -1,6 +1,8 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ContactMethod } from './validation';
 import type { CodePurpose } from '../api/auth';
+import type { PostCategory, PostSort } from '../api/posts';
+import type { Place } from '../map';
 
 /**
  * Figma 프레임 ↔ 화면(route) 대응
@@ -18,6 +20,7 @@ import type { CodePurpose } from '../api/auth';
  *  itinerary   Mobile 10 Add Itinerary · 내 손으로 계획 (2/2)
  *  schedules   Mobile 11 My Schedules · 나의 여행
  *  dayPlan     Mobile 12 Daily Itinerary · 날짜별 일정
+ *  sharedTrip  함께하는 여행 (SharedTrip, 동행 초대를 수락한 다른 회원의 일정 · 보기 전용)
  *  nearby      Mobile 13 AI Nearby Recommendations · 근처 추천
  *  suggestions Mobile 14 AI Suggestions · 여백에 맞는 장소
  *  review      Mobile 15 Review Change · 추가 결과
@@ -27,11 +30,15 @@ import type { CodePurpose } from '../api/auth';
  *  chat        Mobile 19 Group Chat
  *  profile     Mobile 20 Profile · 나의 수첩
  *  notebook    Mobile 21 Notebook Day
+ *  notebooks   수첩 모아보기 (NotebookList, 프로필의 수첩 더보기)
  *  archive     Mobile 22 Archived Conversation
  *  profileEdit Mobile 21 profile 수정 (같은 번호의 두 번째 프레임)
  *  settings    Mobile 22 profile 수정2 · 세부 설정 (같은 번호의 두 번째 프레임)
  *  member      Mobile 20-1 회원 프로필 (MemberProfile, 다른 회원의 닉네임을 눌렀을 때)
  *  friends     친구 목록 · 받은 친구 신청 (FriendList, 프로필의 친구 메뉴)
+ *  posts       자유게시판 목록 (PostList, 홈의 "여행자들의 이야기")
+ *  post        자유게시판 글 하나 (PostDetail)
+ *  postEdit    자유게시판 글쓰기 · 고치기 (PostEdit)
  */
 export type Route =
   | { name: 'splash'; stay?: boolean }
@@ -48,6 +55,7 @@ export type Route =
   | { name: 'itinerary'; day?: string }
   | { name: 'schedules' }
   | { name: 'dayPlan'; tripId: string; day?: string }
+  | { name: 'sharedTrip'; tripId: number; day?: string }
   | { name: 'nearby'; tripId: string; day: string }
   | { name: 'suggestions'; tripId: string; day: string }
   | { name: 'review'; tripId: string; day: string; activityId: string }
@@ -55,7 +63,9 @@ export type Route =
   | { name: 'gathering'; id: string }
   | { name: 'gatheringNew' }
   | { name: 'chat'; id: string }
-  | { name: 'profile' }
+  /** section: 'notebook' 이면 수첩 자리로 바로 내려간다 (일정의 지난 여행 더보기) */
+  | { name: 'profile'; section?: 'notebook' }
+  | { name: 'notebooks' }
   | { name: 'notebook'; tripId: string; day?: string }
   | { name: 'archive'; gatheringId: string }
   | { name: 'profileEdit' }
@@ -65,7 +75,11 @@ export type Route =
    * nickname 만 있으면 예시 데이터로 보여 준다 (모임 API 가 회원 id 를 주기 전까지 쓰는 데모용)
    */
   | { name: 'member'; memberId?: number; nickname?: string; gatheringId?: string }
-  | { name: 'friends' };
+  | { name: 'friends' }
+  | { name: 'posts'; category?: PostCategory; sort?: PostSort }
+  | { name: 'post'; id: number }
+  /** id 가 있으면 고치기, 없으면 새 글 (category: 처음 골라 둘 분류, place: 미리 붙여 둘 장소 — 수첩에서 공유할 때) */
+  | { name: 'postEdit'; id?: number; category?: PostCategory; place?: Place };
 
 interface NavApi {
   route: Route;
@@ -89,11 +103,12 @@ const NavContext = createContext<NavApi | null>(null);
 /** 새로고침해도 여행 화면(08~10)에 그대로 머물도록 화면 기록을 sessionStorage에 보관 */
 const STACK_KEY = 'yeobaek.navStack';
 const RESTORABLE: Route['name'][] = [
-  'home', 'newTrip', 'itinerary', 'schedules', 'dayPlan', 'nearby', 'suggestions', 'review',
-  'connections', 'gathering', 'gatheringNew', 'chat', 'profile', 'notebook', 'archive', 'profileEdit', 'settings', 'member', 'friends',
+  'home', 'newTrip', 'itinerary', 'schedules', 'dayPlan', 'sharedTrip', 'nearby', 'suggestions', 'review',
+  'connections', 'gathering', 'gatheringNew', 'chat', 'profile', 'notebook', 'notebooks', 'archive', 'profileEdit', 'settings', 'member', 'friends',
+  'posts', 'post', 'postEdit',
 ];
 /** 로그인 후 첫 화면이 될 수 있는 화면 (하단 탭의 루트) */
-const ROOTS: Route['name'][] = ['home', 'schedules', 'connections', 'profile'];
+const ROOTS: Route['name'][] = ['home', 'schedules', 'connections', 'posts', 'profile'];
 
 function readStack(): Route[] | null {
   try {

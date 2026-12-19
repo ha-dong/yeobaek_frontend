@@ -1364,6 +1364,22 @@ img {
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
 }
 
+.bell-invites,
+.bell-invites section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.bell-invites {
+  gap: 20px;
+}
+
+.bell-invites h3 {
+  font-size: 13px;
+  color: var(--brand-600);
+}
+
 .bell-tab-count {
   min-width: 18px;
   height: 18px;
@@ -1498,6 +1514,12 @@ img {
   .has-bottom-nav {
     padding-bottom: 0;
   }
+}
+
+/* 가운데 홈: 모양은 다른 칸과 같고 색만 다르다 (진한 바탕 · 흰 글자) */
+.bottom-tab.is-home {
+  background: var(--brand-700);
+  color: #ffffff;
 }
 
 @media (min-width: 481px) {
@@ -1766,30 +1788,11 @@ button.chip {
   gap: 8px;
 }
 
-.home-ai-guide {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 16px;
-  border: 1px solid var(--sky-200);
-  border-radius: 22px;
-  background: var(--sky-150);
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--brand-600);
-}
-
-.home-ai-guide .guidance-title h2,
 .companion-guide .guidance-title h3 {
   font-size: 14px;
   font-weight: 700;
   line-height: 1.5;
   color: var(--brand-700);
-}
-
-.ai-disclaimer {
-  font-size: 10px;
-  color: #d5d5d5;
 }
 
 .companion-guide {
@@ -2296,6 +2299,63 @@ button.chip {
 .companion-row .field {
   flex: 1;
   min-width: 0;
+}
+
+/* 동행 시트: 여백 회원 찾기 + 회원 동행 한 칸 */
+.companion-add {
+  margin-bottom: 12px;
+}
+
+.companion-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.companion-picker .friend-list {
+  max-height: 232px; /* 네 명까지 보이고 나머지는 스크롤 */
+  overflow-y: auto;
+}
+
+.companion-member {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  height: 50px;
+  padding-left: 14px;
+  border-radius: 14px;
+  background: var(--sky-100);
+}
+
+.companion-member > span {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.companion-member strong {
+  overflow: hidden;
+  font-size: 14px;
+  color: var(--brand-700);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.companion-member small {
+  font-size: 11px;
+  color: var(--brand-600);
+}
+
+.companion-member button {
+  width: 40px;
+  height: 50px;
+  border: 0;
+  background: transparent;
+  font-size: 18px;
+  color: var(--brand-600);
 }
 
 .companion-index {
@@ -3751,6 +3811,124 @@ button.rail-card:hover {
 
 .schedule-card:hover {
   border-color: var(--brand-700);
+}
+
+/* 사진 없는 작은 여행 카드 (지난 여행 · 수첩) */
+.trip-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 14px;
+  border: 1px solid var(--brand-300);
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.trip-row-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 0 12px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+  text-align: left;
+}
+
+.trip-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  line-height: 1.5;
+}
+
+.trip-row-text strong,
+.trip-row-text small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.trip-row-text strong {
+  font-size: 15px;
+  color: var(--brand-700);
+}
+
+.trip-row-text small {
+  font-size: 12px;
+  color: var(--brand-600);
+}
+
+.trip-row .friend-action {
+  flex-shrink: 0;
+}
+
+.past-trips,
+.notebook-year {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.past-trips {
+  margin-top: 12px;
+}
+
+.notebook-year h2 {
+  font-size: 15px;
+  color: var(--brand-700);
+}
+
+/* 함께하는 여행 (동행 초대를 수락한 다른 회원의 일정) */
+.shared-trips {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 12px;
+}
+
+.shared-people {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--brand-600);
+}
+
+.shared-people strong {
+  font-size: 15px;
+  color: var(--brand-700);
+}
+
+.shared-map.map-view {
+  height: 260px;
+  border-radius: 20px;
+}
+
+.companion-invite {
+  flex-wrap: wrap; /* 제목 · 날짜가 길어서 버튼은 아랫줄 오른쪽 */
+}
+
+.companion-invite .friend-who {
+  flex-basis: 100%;
+}
+
+.companion-invite .friend-actions {
+  margin-left: auto;
 }
 
 .schedule-photo {
@@ -5233,35 +5411,6 @@ button.rail-card:hover {
   color: var(--brand-600);
 }
 
-.notebook-stats {
-  align-self: stretch;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-}
-
-.notebook-stats div {
-  display: flex;
-  flex-direction: column-reverse;
-  align-items: center;
-  gap: 4px;
-  padding: 12px 4px;
-  border-radius: 14px;
-  background: var(--mist-100);
-}
-
-.notebook-stats dt {
-  font-size: 10px;
-  color: var(--brand-600);
-}
-
-.notebook-stats dd {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--brand-600);
-}
-
 .settings-links {
   display: flex;
   flex-direction: column;
@@ -5477,13 +5626,6 @@ button.rail-card:hover {
   gap: 4px;
   padding-top: 8px;
   border-top: 1px solid var(--ink-200);
-}
-
-.home-ai-link {
-  align-self: flex-start;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--brand-700);
 }
 
 .chip-row .sample-badge {
@@ -8056,14 +8198,6 @@ button.map-marker {
  * Mobile 21 Notebook · 그날의 기억 (내가 올린 사진, 하루 10장)
  *  + Mobile 20 수첩 목록의 "수첩에 저장하기" 카드 (자동 저장을 끈 회원)
  * ------------------------------------------------------------------ */
-.notebook-pending {
-  border-style: dashed;
-}
-
-.notebook-pending .btn-primary {
-  align-self: stretch;
-}
-
 .memory-card {
   display: flex;
   flex-direction: column;
@@ -8172,4 +8306,359 @@ button.map-marker {
 .memory-viewer-actions {
   display: flex;
   gap: 10px;
+}
+
+/* ------------------------------------------------------------------
+ * 자유게시판 (홈 "여행자들의 이야기" · PostList · PostDetail · PostEdit)
+ * ------------------------------------------------------------------ */
+.home-posts,
+.post-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.home-posts-more {
+  font-size: 12px;
+}
+
+button.empty-day {
+  width: 100%;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.post-content,
+.post-form,
+.post-article {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.post-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--sky-200);
+  border-radius: 18px;
+  background: #ffffff;
+  text-align: left;
+  line-height: 1.5;
+  color: var(--brand-600);
+}
+
+.post-card-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.post-card-body > strong {
+  max-width: 100%;
+  font-size: 15px;
+  color: var(--brand-700);
+  overflow-wrap: anywhere;
+}
+
+.post-card-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.post-card-place {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.post-card-body > small {
+  font-size: 11px;
+}
+
+.post-card-cover {
+  position: relative;
+  flex: none;
+  width: 76px;
+  height: 76px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--mist-100);
+}
+
+.post-card-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.post-card-cover small { /* 사진 수 */
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.7);
+  font-size: 10px;
+  line-height: 16px;
+  color: #ffffff;
+}
+
+.post-article > h2 {
+  font-size: 20px;
+  line-height: 1.4;
+  color: var(--brand-700);
+  overflow-wrap: anywhere;
+}
+
+.post-author {
+  display: flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: var(--brand-600);
+}
+
+.post-author > span:last-child {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.4;
+}
+
+.post-author strong {
+  font-size: 13px;
+  color: var(--brand-700);
+}
+
+.post-author small {
+  font-size: 11px;
+}
+
+.post-text {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--brand-600);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.post-map-cover,
+.post-place-info {
+  cursor: default;
+}
+
+.post-count {
+  align-self: flex-end;
+}
+
+.post-form .inline-error {
+  margin-top: 0;
+}
+
+/* 글 길이만큼 커지는 입력칸: 같은 글을 ::after 에 숨겨 두고 두 개를 같은 칸에 겹쳐서 높이를 맞춘다 */
+.auto-grow {
+  display: grid;
+}
+
+.auto-grow > textarea.soft-input,
+.auto-grow::after {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 200px; /* 처음 크기. 이보다 길어지면 늘어난다 */
+  padding: 14px 16px;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.6;
+  letter-spacing: normal;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.auto-grow > textarea.soft-input {
+  resize: none;
+  overflow: hidden;
+}
+
+.auto-grow::after {
+  content: attr(data-value) ' ';
+  border: 1px solid transparent;
+  visibility: hidden;
+}
+
+.post-place-remove {
+  align-self: flex-end;
+  padding: 4px 2px;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  color: var(--brand-600);
+  text-decoration: underline;
+}
+
+.post-sort {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.post-sort button {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  font-size: 12px;
+  color: var(--slate-500);
+}
+
+.post-sort button[aria-pressed='true'] {
+  font-weight: 700;
+  color: var(--brand-700);
+}
+
+.post-like {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  gap: 6px;
+  padding: 10px 20px;
+  border: 1px solid var(--brand-300);
+  border-radius: 100px;
+  background: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--brand-700);
+}
+
+.post-like.is-on {
+  border-color: var(--brand-700);
+  background: var(--brand-700);
+  color: #ffffff;
+}
+
+.post-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.post-comment-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.post-comment-list li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--sky-200);
+}
+
+.post-comment-list p {
+  grid-column: 1 / -1;
+  padding-left: 38px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--brand-600);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.post-comment-action {
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  font-size: 11px;
+  color: var(--slate-500);
+}
+
+.post-comment-icons {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.post-comment-edit {
+  grid-column: 1 / -1;
+}
+
+.post-comment-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.post-comment-form textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+/* 댓글 쓰기: 한 줄 입력칸 + 버튼 */
+.post-comment-write {
+  flex-direction: row;
+  align-items: center;
+}
+
+.post-comment-write input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 14px;
+}
+
+.post-comment-write .btn-small {
+  flex-shrink: 0;
+}
+
+.post-comment-form .btn-small:disabled {
+  opacity: 0.5;
+}
+
+/* 수첩 방문 기록 → 게시판에 공유하기 */
+.visit-card li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.visit-card .visit-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.visit-share {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--brand-300);
+  border-radius: 100px;
+  background: #ffffff;
+  font-size: 11px;
+  color: var(--brand-700);
+}
+
+/* AI 추천 카드: 여백 회원 추천 수 */
+.sugg-members {
+  font-weight: 700;
 }

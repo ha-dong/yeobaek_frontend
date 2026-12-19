@@ -24,6 +24,8 @@ export interface RecommendPick {
   /** 영업시간을 확인했는지 (null: 모름 — 카카오는 영업시간을 주지 않는다) */
   openConfirmed?: boolean | null;
   score: number;
+  /** 자유게시판에서 추천한 여백 회원 수 (없으면 0) */
+  recommendCount: number;
   /** AI 가 고른 곳인지 (false: 점수 순으로 더한 곳) */
   ai: boolean;
 }

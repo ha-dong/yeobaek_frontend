@@ -233,6 +233,7 @@ function SuggestionCard({
             이동 예상 {place.moveInMin}분 · 체류 {place.stayMinutes}분 · 여유 {place.slackMin}분
           </strong>
           <span>{tags.join(' · ')}</span>
+          {place.recommendCount > 0 && <span className="sugg-members">여백 회원 {place.recommendCount}명이 추천했어요</span>}
         </div>
       </div>
       <p>

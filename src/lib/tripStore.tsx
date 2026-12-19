@@ -22,6 +22,8 @@ export interface Companion {
   memberId?: number;
   name: string;
   relation: string; // '선택 안 함' 포함
+  /** 회원 초대 상태 (서버가 정한다). 저장하기 전이거나 비회원이면 없음 */
+  status?: 'pending' | 'done' | 'reject';
 }
 
 export interface Activity {

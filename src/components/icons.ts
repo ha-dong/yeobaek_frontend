@@ -78,6 +78,7 @@ export { default as search } from '../assets/icons/search.svg';
 export { default as chevronLeft20 } from '../assets/icons/chevL20.svg';
 export { default as chevronRight20 } from '../assets/icons/chevR20.svg';
 export { default as pencil } from '../assets/icons/pencil.svg';
+export { default as trash } from '../assets/icons/trash.svg';
 export { default as plusCircle } from '../assets/icons/plusCircle.svg';
 
 // Mobile 11~22
@@ -107,6 +108,8 @@ export { default as footprints } from '../assets/icons/footprints.svg';
 export { default as footprintsWhite } from '../assets/icons/footprintsWhite.svg';
 export { default as heart } from '../assets/icons/heart.svg';
 export { default as heartWhite } from '../assets/icons/heartWhite.svg';
+export { default as board } from '../assets/icons/board.svg';
+export { default as houseWhite } from '../assets/icons/houseWhite.svg';
 export { default as bookOpen } from '../assets/icons/bookOpen.svg';
 export { default as check } from '../assets/icons/check.svg';
 export { default as send } from '../assets/icons/send.svg';

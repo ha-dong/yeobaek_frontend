@@ -178,6 +178,7 @@ function fromCompanionDTO(c: TripCompanionDTO): Companion {
     memberId: c.memberId ?? undefined,
     name: c.companionName ?? '',
     relation: c.companionRelation ?? '선택 안 함',
+    status: c.companionStatus ?? undefined,
   };
 }
 
