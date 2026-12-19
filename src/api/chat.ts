@@ -14,6 +14,7 @@ export interface ServerChatMessage { // 서버가 보내는 메시지 한 개 (�
   messageType: 'TEXT' | 'NOTICE'; // NOTICE = "OO님이 들어왔어요." 안내
   createdDatetime: string; // 보낸 시각 "2026-12-01T19:05:00" (시간대 표시 없음, 예전 서버용)
   createdAt?: string; // //추가 [④-1] 보낸 시각 + 시간대 "2026-12-01T19:05:00+09:00" (백엔드 ChatMessageDTO.getCreatedAt) → 말풍선 옆 "19:05"
+  updatedAt?: string | null; // 메세지 수정 시각 (수정 안 했으면 null)
 }
 
 // //추가 [④-1] 말풍선 시각을 어느 시간대로 보여 줄지. 지금은 한국 시간 고정 → 5단계에서 휴대폰 시간대로 바꿀 자리
@@ -55,6 +56,16 @@ export async function sendChatMessage(togetherId: number, message: string): Prom
   }
 }
 
+/** 메세지 수정 → 수정된 메세지 (다른 참여자에게는 웹소켓 EDIT 로 전달) */
+export async function editChatMessage(togetherId: number, messageId: number, message: string): Promise<{ ok: true; message: ServerChatMessage } | Fail> {
+  try {
+    const { data } = await ajax.patch(`/together/${togetherId}/chat/messages/${messageId}`, { message }); // PATCH → ChatService.edit
+    return { ok: true, message: data as ServerChatMessage };
+  } catch (error) {
+    return fail(error); // 403 남의 메세지 · 409 끝난 모임 · 400 빈 글/300자 초과
+  }
+}
+
 /** 서버 메시지 → 화면 대화 한 줄 (Bubble 이 쓰는 ChatMessage 모양) */
 export function toChatMessage(m: ServerChatMessage, myId: number | null): ChatMessage {
   return {
@@ -64,5 +75,6 @@ export function toChatMessage(m: ServerChatMessage, myId: number | null): ChatMe
     role: m.senderRole === 'host' ? '모임장' : undefined, // 모임장이면 이름 옆 "· 모임장"
     text: m.message, // 내용
     time: chatTime(m), // //수정 글자 자르기(slice) → chatTime: 시간대를 지정해서 "19:05" 만들기
+    edited: Boolean(m.updatedAt), // 메세지 수정 여부
   };
 }

@@ -62,7 +62,7 @@ export function BottomNav({ active }: { active: TabKey }) {
  * 상단 알림(종) 버튼 — 안 본 모임 대화 · 받은 일정 초대 · 친구 신청 수를 보여 주고, 누르면 알림 시트를 연다
  * 로그인 전이면 요청하지 않는다.
  */
-export function BellButton() {
+export function BellButton({ placement = 'bottom' }: { placement?: 'bottom' | 'center' } = {}) { // placement: 알림 창 위치 (center = 화면 가운데)
   const [friendCount, setCount] = useState(0); // //수정 count → friendCount (받은 친구 신청 수)
   const chatCount = chatAlertCount(useChatAlerts()); // //추가 [종 알림] 안 본 모임 대화 메시지 수 (모든 모임 합계) · //수정 [입장 알림] 입장 알림 포함
   const [inviteCount, setInviteCount] = useState(0); // 받은 동행 초대 수
@@ -180,6 +180,7 @@ export function ConfirmDialog({
   danger,
   onConfirm,
   onCancel,
+  placement = 'bottom',
 }: {
   title: string;
   message: ReactNode;
@@ -188,10 +189,12 @@ export function ConfirmDialog({
   danger?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  placement?: 'bottom' | 'center'; // 창 위치 (center = 화면 가운데)
 }) {
   return (
     <BottomSheet
       title={title}
+      placement={placement}
       onClose={onCancel}
       footer={
         <div className="sheet-actions">

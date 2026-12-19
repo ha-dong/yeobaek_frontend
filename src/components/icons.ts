@@ -66,6 +66,7 @@ export const eyeOffIcons = { gray: eyeOffGray, brand: eyeOffBrand, steel: eyeOff
 
 // Mobile 08~10
 export { default as bell } from '../assets/icons/bell.svg';
+export { default as menuLines } from '../assets/icons/menu.svg'; // 줄 세 개 메뉴 아이콘 (대화방 메뉴)
 export { default as plusWhite } from '../assets/icons/plus.svg';
 export { default as sparkles } from '../assets/icons/sparkles.svg';
 export { default as users } from '../assets/icons/users.svg';

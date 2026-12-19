@@ -96,6 +96,7 @@ export interface ChatMessage {
   role?: string;
   text: string;
   time: string; // HH:MM
+  edited?: boolean; // 메세지 수정 여부 → (수정) 표시
 }
 
 interface WorldData {
