@@ -22,6 +22,7 @@ import { formatMDW, formatShort, ISODate, todayISO } from '../lib/dates';
 import { destinationLabel } from '../lib/destinations';
 import { Route, useNav } from '../lib/navigation';
 import { sortActivities, Trip, useTrips } from '../lib/tripStore';
+import { useMyNickname } from '../lib/useMyNickname';
 import { withWhom } from '../utils/tripFormat';
 import { KIND_LABEL } from './Map';
 import { tripStatus, useNotebookStats } from './MyProfile';
@@ -38,6 +39,7 @@ type Load =
  */
 export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }> }) {
   const { back, canGoBack, reset, replace, push } = useNav();
+  const me = useMyNickname();
   const { showToast } = useAppState();
   const { getTrip } = useTrips();
   const stats = useNotebookStats();
@@ -221,7 +223,7 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
           {formatMDW(day)}, {note.noteTitle}
         </h2>
         <p className="dayplan-sub">
-          {destinationLabel(trip.destination)} · {withWhom(trip)}
+          {destinationLabel(trip.destination)} · {withWhom(trip, me)}
         </p>
       </div>
 
@@ -316,6 +318,7 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
           <ul>
             {list.map((a) => {
               const on = a.serverId != null && visited.has(a.serverId);
+              const location = a.location;
               return (
                 <li key={a.id}>
                   <button
@@ -329,6 +332,16 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
                     <img src={circleCheck15} alt="" width={15} height={15} />
                     <span>{a.place}</span>
                   </button>
+                  {on && location && (
+                    <button
+                      type="button"
+                      className="visit-share"
+                      aria-label={`${a.place} 게시판에 공유하기`}
+                      onClick={() => push({ name: 'postEdit', category: 'place', place: location })}
+                    >
+                      공유하기
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -336,6 +349,8 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
         )}
         <p className="visit-hint">
           눌러서 다녀온 곳을 체크해요 · {visitedCount}/{list.length}곳 방문
+          <br />
+          체크한 곳은 '여행자들의 이야기'에 공유할 수 있어요.
         </p>
       </section>
 

@@ -1,32 +1,36 @@
 import { ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { fetchFriendRequestCount } from '../api/friends';
+import { fetchTripInvites, useSharedTripsChanged } from '../api/tripShare';
 import { getSessionUser } from '../lib/session';
 import { FriendRequestSheet, useFriendsChanged } from './FriendParts';
 import { chatAlertCount, useChatAlerts } from '../lib/chatAlerts'; // //추가 [종 알림] 안 본 모임 대화 수 → 종 빨간 숫자에 더함 · //수정 [입장 알림] 입장 알림까지 세는 함수
 import { Route, useNav } from '../lib/navigation';
-import { bell, calendarDays, clover, house, userRound } from './icons';
+import { bell, board, calendarDays, clover, houseWhite, userRound } from './icons';
 
 // ---------------------------------------------------------------------------
 // 하단 탭 바 (Figma "Bottom navigation")
 // ---------------------------------------------------------------------------
 
-type TabKey = 'home' | 'schedule' | 'connections' | 'profile';
+type TabKey = 'home' | 'schedule' | 'connections' | 'board' | 'profile';
 
 /** 탭마다 루트 화면 (탭을 누르면 그 화면부터 기록을 새로 시작) */
 const TAB_ROOT: Record<TabKey, Route['name']> = {
   home: 'home',
   schedule: 'schedules',
   connections: 'connections',
+  board: 'posts',
   profile: 'profile',
 };
 
+/** 하단 네비: 일정 · 인연 · 홈(가운데, 진한 색) · 게시판 · 프로필 */
 export function BottomNav({ active }: { active: TabKey }) {
   const { reset, route } = useNav();
 
   const tabs: { key: TabKey; label: string; icon: string }[] = [
-    { key: 'home', label: '홈', icon: house },
     { key: 'schedule', label: '일정', icon: calendarDays },
     { key: 'connections', label: '인연', icon: clover },
+    { key: 'home', label: '홈', icon: houseWhite },
+    { key: 'board', label: '게시판', icon: board },
     { key: 'profile', label: '프로필', icon: userRound },
   ];
 
@@ -42,7 +46,7 @@ export function BottomNav({ active }: { active: TabKey }) {
         <button
           key={t.key}
           type="button"
-          className={`bottom-tab ${active === t.key ? 'is-active' : ''}`}
+          className={`bottom-tab ${t.key === 'home' ? 'is-home' : ''} ${active === t.key ? 'is-active' : ''}`}
           aria-current={active === t.key ? 'page' : undefined}
           onClick={() => select(t.key)}
         >
@@ -55,13 +59,14 @@ export function BottomNav({ active }: { active: TabKey }) {
 }
 
 /**
- * 상단 알림(종) 버튼 — 받은 친구 신청 수를 점으로 보여 주고, 누르면 받은 신청 시트를 연다
+ * 상단 알림(종) 버튼 — 안 본 모임 대화 · 받은 일정 초대 · 친구 신청 수를 보여 주고, 누르면 알림 시트를 연다
  * 로그인 전이면 요청하지 않는다.
  */
 export function BellButton() {
   const [friendCount, setCount] = useState(0); // //수정 count → friendCount (받은 친구 신청 수)
   const chatCount = chatAlertCount(useChatAlerts()); // //추가 [종 알림] 안 본 모임 대화 메시지 수 (모든 모임 합계) · //수정 [입장 알림] 입장 알림 포함
-  const count = friendCount + chatCount; // //추가 [종 알림] 종 빨간 숫자 = 친구 신청 + 안 본 모임 대화
+  const [inviteCount, setInviteCount] = useState(0); // 받은 동행 초대 수
+  const count = friendCount + chatCount + inviteCount; // //추가 [종 알림] 종 빨간 숫자 = 친구 신청 + 일정 초대 + 안 본 모임 대화
   const [open, setOpen] = useState(false);
   const loggedIn = Boolean(getSessionUser());
 
@@ -74,13 +79,29 @@ export function BellButton() {
   }, [load]);
   useFriendsChanged(load);
 
+  const loadInvites = useCallback(async () => {
+    if (!loggedIn) return;
+    const r = await fetchTripInvites();
+    if (r.ok) setInviteCount(r.value.length);
+  }, [loggedIn]);
+
+  useEffect(() => {
+    void loadInvites();
+  }, [loadInvites]);
+  useSharedTripsChanged(loadInvites);
+
   return (
     <>
       <button
         type="button"
         className="nav-more bell-button"
-        aria-label={count > 0 ? `알림 ${count}개 (채팅방 ${chatCount} · 친구 ${friendCount})` : '알림'} // //수정 모임 대화 수도 읽어 줌
-        onClick={() => setOpen(true)}
+        aria-label={count > 0 ? `알림 ${count}개 (채팅방 ${chatCount} · 일정 초대 ${inviteCount} · 친구 신청 ${friendCount})` : '알림'} // //수정 모임 대화 수도 읽어 줌
+        onClick={() => {
+          setOpen(true);
+          // 이 화면을 연 뒤에 온 초대 · 신청도 보이게 다시 센다
+          void load();
+          void loadInvites();
+        }}
       >
         <img src={bell} alt="" width={21} height={21} />
         {count > 0 && (
@@ -89,7 +110,7 @@ export function BellButton() {
           </span>
         )}
       </button>
-      {open && <FriendRequestSheet onClose={() => setOpen(false)} friendCount={friendCount} />} {/* //수정 [알림 분리] 친구 탭 숫자 */}
+      {open && <FriendRequestSheet onClose={() => setOpen(false)} friendCount={friendCount} inviteCount={inviteCount} />} {/* //수정 [알림 분리] 초대 탭 숫자 */}
     </>
   );
 }

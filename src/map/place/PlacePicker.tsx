@@ -16,6 +16,8 @@ export interface PlacePickerProps {
   initial?: Place;
   /** 같은 날 다른 일정 (번호 마커로 흐리게 보여 준다) */
   others?: { id: string; position: LatLng; label: string; title: string }[];
+  /** false 면 지도 중심과 상관없이 전국에서 찾는다 (갈 지역이 정해지지 않은 게시판 글쓰기) */
+  searchNearby?: boolean;
   onPick: (place: Place) => void;
   onCancel: () => void;
 }
@@ -24,14 +26,14 @@ export interface PlacePickerProps {
  * 지도에서 장소 고르기 — 지도 위 검색창으로 찾거나, 지도를 눌러 그 자리 주소로 고른다.
  * 시트 틀은 화면 쪽에서 BottomSheet size="tall" 로 감싼다 (지도가 남은 높이를 모두 쓴다).
  */
-export function PlacePicker({ provider, country, center, initial, others = [], onPick, onCancel }: PlacePickerProps) {
+export function PlacePicker({ provider, country, center, initial, others = [], searchNearby = true, onPick, onCancel }: PlacePickerProps) {
   const [chosen, setChosen] = useState<Place | undefined>(initial);
   const [text, setText] = useState(initial?.name ?? '');
   const [busy, setBusy] = useState(false);
   const mapRef = useRef<MapHandle | null>(null);
   const ticket = useRef(0);
   // 검색 기준은 처음 중심 (지도를 옮겨도 그 지역 안에서 찾는다), 고른 곳이 있으면 그 주변
-  const near = chosen ?? center;
+  const near = searchNearby ? chosen ?? center : undefined;
 
   const choose = (p: Place, move = true) => {
     setChosen(p);

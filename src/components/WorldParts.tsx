@@ -5,7 +5,7 @@
 import { ReactNode, useState } from 'react';
 import puppyAvatar from '../assets/avatar-puppy.png';
 import { locate } from './icons';
-import { photoCredit, usePlacePhoto, type PlacePhotoQuery } from '../hooks/usePlacePhoto';
+import { usePlacePhoto, type PlacePhotoQuery } from '../hooks/usePlacePhoto';
 
 // ---------------------------------------------------------------------------
 // 아바타 (닉네임 첫 글자 · 예시 캐릭터 · 직접 올린 사진)
@@ -341,7 +341,6 @@ export function RailList({ items, compact = false }: { items: RailItem[]; compac
 
 function RailCardBody({ it }: { it: RailItem }) {
   const real = usePlacePhoto(it.photoQuery);
-  const credit = photoCredit(real.photo);
   return (
     <>
       {real.photo ? (
@@ -355,7 +354,6 @@ function RailCardBody({ it }: { it: RailItem }) {
         <span className="sr-only">{it.time} · </span>
         <strong>{it.title}</strong>
         {it.sub && <span>{it.sub}</span>}
-        {credit && <span className="photo-credit">{credit}</span>}
       </span>
     </>
   );

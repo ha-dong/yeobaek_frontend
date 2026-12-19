@@ -16,6 +16,7 @@ import { useNav } from '../lib/navigation';
 import { BottomSheet, ConfirmDialog } from './TripParts';
 import { ChatAlertList } from './ChatAlertList'; // //추가 [종 알림] 시트 맨 위 "모임 대화" 알림
 import { chatAlertCount, useChatAlerts } from '../lib/chatAlerts'; // //수정 [알림 분리] 채팅방 탭 숫자 · 처음 열 탭 정하기
+import { TripInvites } from './TripInvites';
 import { Avatar } from './WorldParts';
 
 /** 친구 관계가 바뀌면(다른 화면에서 수락 · 삭제 등) 다시 불러온다 */
@@ -155,9 +156,10 @@ export function FriendRow({ friend, note, actions }: { friend: FriendDTO; note: 
 
 /**
  * 받은 친구 신청 목록 + 수락 · 거절 (알림 시트와 친구 화면이 같이 쓴다)
+ * emptyText 가 없으면 받은 신청이 없을 때 아무것도 보이지 않는다.
  * 처리한 신청은 목록에서 빠지고, 다른 화면에 관계가 바뀌었다고 알린다.
  */
-export function ReceivedRequests({ emptyText }: { emptyText: string }) {
+export function ReceivedRequests({ emptyText }: { emptyText?: string }) {
   const { showToast } = useAppState();
   const [list, setList] = useState<FriendDTO[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -192,7 +194,7 @@ export function ReceivedRequests({ emptyText }: { emptyText: string }) {
 
   if (error) return <p className="profile-load-error" role="alert">{error}</p>;
   if (list === null) return <p className="member-loading" role="status">불러오는 중…</p>;
-  if (list.length === 0) return <p className="empty-day">{emptyText}</p>;
+  if (list.length === 0) return emptyText ? <p className="empty-day">{emptyText}</p> : null;
 
   return (
     <ul className="friend-list">
@@ -217,37 +219,24 @@ export function ReceivedRequests({ emptyText }: { emptyText: string }) {
   );
 }
 
-/** 상단 알림(종) 시트 · //수정 [알림 분리] 탭 두 개: "채팅방"(모임 대화 · 입장 알림) / "친구"(받은 친구 신청) → 서로 섞이지 않음 */
-type BellTab = 'chat' | 'friend'; // //추가 [알림 분리]
+/** 상단 알림(종) 시트 · //수정 [알림 분리] 탭 두 개: "채팅방"(모임 대화 · 입장 알림) / "초대"(받은 일정 초대 + 친구 신청) → 서로 섞이지 않음 */
+type BellTab = 'chat' | 'invite'; // //추가 [알림 분리]
 
-export function FriendRequestSheet({ onClose, friendCount = 0 }: { onClose: () => void; friendCount?: number }) { // //수정 friendCount = 받은 친구 신청 수 (종 버튼이 이미 셈) → 친구 탭 숫자
+export function FriendRequestSheet({ onClose, friendCount = 0, inviteCount = 0 }: { onClose: () => void; friendCount?: number; inviteCount?: number }) { // //수정 friendCount = 받은 친구 신청 수 (종 버튼이 이미 셈) · inviteCount = 받은 일정 초대 수 → 둘을 더해 초대 탭 숫자
   const { push } = useNav();
   const chatCount = chatAlertCount(useChatAlerts()); // //수정 [알림 분리] 채팅방 탭 숫자 (안 본 메시지 + 입장)
-  const [tab, setTab] = useState<BellTab>(() => (chatCount === 0 && friendCount > 0 ? 'friend' : 'chat')); // //추가 처음엔 채팅방 탭, 채팅방 알림이 없고 친구 신청만 있으면 친구 탭
+  const received = friendCount + inviteCount;
+  const [tab, setTab] = useState<BellTab>(() => (chatCount === 0 && received > 0 ? 'invite' : 'chat')); // //추가 처음엔 채팅방 탭, 채팅방 알림이 없고 받은 초대 · 신청만 있으면 초대 탭
   const tabs: { key: BellTab; label: string; count: number }[] = [
     { key: 'chat', label: '채팅방', count: chatCount },
-    { key: 'friend', label: '친구', count: friendCount },
+    { key: 'invite', label: '초대', count: received },
   ];
   return (
     <BottomSheet
       title="알림" // //수정 [알림 분리] 제목은 "알림" 하나 (구분은 탭이 함)
       onClose={onClose}
-      footer={
-        tab === 'friend' ? ( // //수정 [알림 분리] "친구 목록 보기" 는 친구 탭에서만
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => {
-              onClose();
-              push({ name: 'friends' });
-            }}
-          >
-            친구 목록 보기
-          </button>
-        ) : undefined
-      }
     >
-      <div className="bell-tabs" role="tablist" aria-label="알림 종류"> {/* //추가 [알림 분리] 채팅방 · 친구 탭 */}
+      <div className="bell-tabs" role="tablist" aria-label="알림 종류"> {/* //추가 [알림 분리] 채팅방 · 초대 탭 */}
         {tabs.map((t) => (
           <button
             key={t.key}
@@ -267,8 +256,28 @@ export function FriendRequestSheet({ onClose, friendCount = 0 }: { onClose: () =
       <div role="tabpanel" id={`bell-panel-${tab}`} aria-labelledby={`bell-tab-${tab}`}>
         {tab === 'chat' ? (
           <ChatAlertList onOpen={onClose} emptyText="새 채팅방 알림이 없어요. 대화방 밖에 있을 때 온 메시지가 여기에 보여요." /> // //수정 [알림 분리] 채팅방 탭: 모임 대화 · 입장 알림만
+        ) : received === 0 ? (
+          <p className="empty-day">받은 초대나 친구 신청이 없어요.</p>
         ) : (
-          <ReceivedRequests emptyText="받은 친구 신청이 없어요." /> // //수정 [알림 분리] 친구 탭: 받은 친구 신청만
+          <div className="bell-invites"> {/* 초대 탭: 받은 것이 있는 쪽만 제목과 함께 보여 준다 */}
+            {inviteCount > 0 && (
+              <section aria-labelledby="bell-trip-title">
+                <h3 id="bell-trip-title">일정 초대</h3>
+                <TripInvites
+                  onAccepted={(tripId) => {
+                    onClose();
+                    push({ name: 'sharedTrip', tripId });
+                  }}
+                />
+              </section>
+            )}
+            {friendCount > 0 && (
+              <section aria-labelledby="bell-friend-title">
+                <h3 id="bell-friend-title">친구 신청</h3>
+                <ReceivedRequests />
+              </section>
+            )}
+          </div>
         )}
       </div>
     </BottomSheet>

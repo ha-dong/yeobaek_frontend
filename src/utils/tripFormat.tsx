@@ -1,7 +1,6 @@
 /** Mobile 11~22에서 여행 정보를 같은 형식으로 보여 주기 위한 도우미 */
 import { timezoneOf, type Destination } from '../lib/destinations';
 import { nightsDays } from '../lib/dates';
-import { getSessionUser } from '../lib/session';
 import { peopleCount, Trip } from '../lib/tripStore';
 
 /** "2026.11.09 – 11.13" */
@@ -12,18 +11,16 @@ export function tripDateRange(trip: Trip, sep = ' – '): string {
   return `${y}.${m}.${d}${sep}${y2 !== y ? `${y2}.` : ''}${m2}.${d2}`;
 }
 
-/** "4박 5일 · 김서연, 민준 · 2명" */
-export function tripPeopleLine(trip: Trip): string {
-  const me = getSessionUser()?.name ?? '나';
+/** "4박 5일 · 느린여행, 민준 · 2명" (me = 내 닉네임, useMyNickname) */
+export function tripPeopleLine(trip: Trip, me: string): string {
   const names = [me, ...trip.companions.map((c) => c.name)].filter(Boolean);
   const shown = names.length > 3 ? `${names.slice(0, 3).join(', ')} 외 ${names.length - 3}명` : names.join(', ');
   const nd = trip.startDate && trip.endDate ? `${nightsDays(trip.startDate, trip.endDate)} · ` : '';
   return `${nd}${shown} · ${peopleCount(trip)}명`;
 }
 
-/** "김서연, 민준과 함께" */
-export function withWhom(trip: Trip): string {
-  const me = getSessionUser()?.name ?? '나';
+/** "느린여행, 민준과 함께" (me = 내 닉네임, useMyNickname) */
+export function withWhom(trip: Trip, me: string): string {
   const names = [me, ...trip.companions.map((c) => c.name)].filter(Boolean);
   if (names.length === 1) return '혼자 떠나는 여행';
   const last = names[names.length - 1];

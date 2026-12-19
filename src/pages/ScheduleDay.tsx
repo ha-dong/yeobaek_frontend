@@ -6,7 +6,7 @@ import { chevronUp, mapWhite, pencil, sparkles, trainFront } from '../components
 import { formatMDW, formatShort, ISODate } from '../lib/dates';
 import { Route, useNav } from '../lib/navigation';
 import { findPlace, toMinutes, fromMinutes } from '../lib/nearby';
-import { photoCredit, usePlacePhoto } from '../hooks/usePlacePhoto';
+import { usePlacePhoto } from '../hooks/usePlacePhoto';
 import type { Activity } from '../lib/tripStore';
 import { sortActivities, tripDates, tripTitle, useTrips } from '../lib/tripStore';
 import { citiesOnTheWay } from '../map';
@@ -193,7 +193,6 @@ function AcceptedItem({ a, stay }: { a: Activity; stay: number }) {
         }
       : undefined,
   );
-  const credit = photoCredit(real.photo);
   return (
     <div className="accepted-item" ref={real.ref}>
       {real.photo ? (
@@ -206,7 +205,6 @@ function AcceptedItem({ a, stay }: { a: Activity; stay: number }) {
         <span>
           {a.time}–{fromMinutes(toMinutes(a.time) + stay)} · {a.memo}
         </span>
-        {credit && <span className="photo-credit">{credit}</span>}
       </div>
     </div>
   );
