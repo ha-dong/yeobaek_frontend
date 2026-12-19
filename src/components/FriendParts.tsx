@@ -220,7 +220,7 @@ export function ReceivedRequests({ emptyText }: { emptyText: string }) {
 /** 상단 알림(종) 시트 · //수정 [알림 분리] 탭 두 개: "채팅방"(모임 대화 · 입장 알림) / "친구"(받은 친구 신청) → 서로 섞이지 않음 */
 type BellTab = 'chat' | 'friend'; // //추가 [알림 분리]
 
-export function FriendRequestSheet({ onClose, friendCount = 0 }: { onClose: () => void; friendCount?: number }) { // //수정 friendCount = 받은 친구 신청 수 (종 버튼이 이미 셈) → 친구 탭 숫자
+export function FriendRequestSheet({ onClose, friendCount = 0, placement = 'bottom' }: { onClose: () => void; friendCount?: number; placement?: 'bottom' | 'center' }) { // //수정 friendCount = 받은 친구 신청 수 (종 버튼이 이미 셈) → 친구 탭 숫자
   const { push } = useNav();
   const chatCount = chatAlertCount(useChatAlerts()); // //수정 [알림 분리] 채팅방 탭 숫자 (안 본 메시지 + 입장)
   const [tab, setTab] = useState<BellTab>(() => (chatCount === 0 && friendCount > 0 ? 'friend' : 'chat')); // //추가 처음엔 채팅방 탭, 채팅방 알림이 없고 친구 신청만 있으면 친구 탭
@@ -231,6 +231,7 @@ export function FriendRequestSheet({ onClose, friendCount = 0 }: { onClose: () =
   return (
     <BottomSheet
       title="알림" // //수정 [알림 분리] 제목은 "알림" 하나 (구분은 탭이 함)
+      placement={placement} // 대화방에서는 화면 가운데
       onClose={onClose}
       footer={
         tab === 'friend' ? ( // //수정 [알림 분리] "친구 목록 보기" 는 친구 탭에서만

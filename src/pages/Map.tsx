@@ -16,7 +16,7 @@ import { Route, useNav } from '../lib/navigation';
 import { getSessionUser } from '../lib/session';
 import { tripDates, useTrips } from '../lib/tripStore';
 import { Gathering, useWorld } from '../lib/worldStore';
-import { matchesTastes, TASTES } from '../lib/tastes'; // //추가 취향 검색 (모임 만들기와 같은 취향 목록)
+import { matchesTastes, TASTES, tasteLabel } from '../lib/tastes'; // //추가 취향 검색 (모임 만들기와 같은 취향 목록) // //수정 tasteLabel 추가 → 디저트를 "후식" 으로 보여 줌
 import {
   cityOf,
   DEFAULT_CENTER,
@@ -552,7 +552,7 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
 
       {sheet && (
         // //수정 "모임 보기 설정 · 참여한 모임만 보기" → 취향 검색 (모임 만들기의 취향 고르기와 같은 칸 모양)
-        <BottomSheet title="취향으로 모임 찾기" onClose={() => setSheet(false)}>
+        <BottomSheet title="취향으로 모임 찾기" placement="center" onClose={() => setSheet(false)}>{/* 화면 가운데 */}
           <div className="taste-filter-head">
             <span className="taste-filter-count">
               고른 취향 <b>{tasteFilter.length}</b>개
@@ -568,7 +568,7 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
               const on = tasteFilter.includes(t);
               return (
                 <button key={t} type="button" aria-pressed={on} className={`purpose-chip ${on ? 'is-on' : ''}`} onClick={() => toggleTasteFilter(t)}>
-                  {t}
+                  {tasteLabel(t)}{/* //수정 t → tasteLabel(t) : 디저트는 "후식" 으로 보임 (찾는 값은 t 그대로) */}
                 </button>
               );
             })}

@@ -1,19 +1,22 @@
 import { SafeForm } from '../components/SafeForm';
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'; // //수정 useCallback 추가 (메시지 합치기 함수를 한 번만 만듦)
+import { FormEvent, PointerEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react'; // //수정 useCallback 추가 (메시지 합치기 함수를 한 번만 만듦) · PointerEvent, ReactNode: 메세지 수정용
 import { ScreenShell } from '../components/ScreenShell';
 import { BellButton, BottomNav, BottomSheet, ConfirmDialog } from '../components/TripParts';
-import { chevronRight, plusBrand, send, users } from '../components/icons'; // //수정 bookOpen, check → users, chevronRight (참여자 버튼 아이콘)
+import { chevronRight, menuLines, plusBrand, search, send } from '../components/icons'; // //수정 bookOpen, check → users, chevronRight (참여자 버튼 아이콘)
 import { Avatar } from '../components/WorldParts'; // //추가 참여자 프로필 동그라미 (사진 없으면 닉네임 첫 글자)
 import { useAppState } from '../lib/appState';
 import { fromISO, weekday } from '../lib/dates';
 import { Route, useNav } from '../lib/navigation';
 import { fetchTogether, leaveTogether, toGathering } from '../api/together'; // //수정 fetchTogether · toGathering 추가 (참여자 창을 열 때 명단 새로 받기) // //추가 대화방 메뉴의 "모임 나가기" 를 서버에도 알림 → 인원 -1 (전에는 화면 메모리에서만 나갔음)
 // [채팅 시작] 켤 때 아래 2줄의 // 를 지우세요
-import { fetchChatMessages, sendChatMessage, ServerChatMessage, toChatMessage } from '../api/chat'; // 서버 대화 읽기 · 보내기(연결 끊겼을 때) · 화면 모양으로 바꾸기 (api/chat.ts)
+import { editChatMessage, fetchChatMessages, sendChatMessage, ServerChatMessage, toChatMessage } from '../api/chat'; // 서버 대화 읽기 · 보내기(연결 끊겼을 때) · 화면 모양으로 바꾸기 (api/chat.ts) · editChatMessage: 메세지 수정
 import { isChatConnected, onChatConnection, onChatEvent, sendChat } from '../lib/chatSocket'; // //추가 웹소켓: 연결 상태 · 소식 받기 · 보내기
 import { getSessionUser } from '../lib/session'; // 내 회원 번호 → 내가 보낸 말(오른쪽 말풍선)인지 구분
 // [채팅 끝]
 import { ChatMessage, Gathering, useWorld } from '../lib/worldStore';
+
+const LONG_PRESS_MS = 500; // 메세지 수정: 0.5초 이상 누르면 "내용 수정" 메뉴
+const PRESS_MOVE_PX = 10; // 누르는 중 10px 넘게 움직이면(스크롤) 취소
 
 export function longDate(iso: string): string {
   const d = fromISO(iso);
@@ -45,6 +48,12 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
   const [peopleTop, setPeopleTop] = useState(0); // //추가 참여자 모달 위치 (버튼 바로 아래, 화면 틀 기준 px)
   const peopleBtnRef = useRef<HTMLButtonElement>(null); // //추가 "참여자 확인해요" 버튼 → 모달 위치 계산용
   const listRef = useRef<HTMLOListElement>(null); // //수정 endRef → listRef: 대화 목록 상자 자체를 맨 아래로 스크롤
+  // 메세지 수정
+  const inputRef = useRef<HTMLInputElement>(null); // 수정 시작 시 입력칸에 커서
+  const [menuFor, setMenuFor] = useState<string | null>(null); // "내용 수정" 메뉴가 열린 말풍선 번호
+  const [editing, setEditing] = useState<ChatMessage | null>(null); // 수정 중인 메세지 (null 이면 보통 보내기)
+  const [saving, setSaving] = useState(false); // 수정 저장 중 (중복 저장 방지)
+  const draftRef = useRef(''); // 수정 전에 입력칸에 쓰던 글 (수정 끝나면 되돌림)
   const joined = g ? world.isJoined(g.id) || g.mine : false;
   // [채팅 시작] //수정 3초 폴링 → 웹소켓(STOMP) 실시간. 처음 열 때 · 다시 연결됐을 때만 REST 로 지난 대화를 받음
   const [serverMessages, setServerMessages] = useState<ChatMessage[]>([]); // 서버에서 받은 대화 (내가 들어온 시각 이후의 것만 옴)
@@ -54,6 +63,33 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
   const pendingRef = useRef<ChatMessage[]>([]); // //추가 연결이 끊겼을 때 · 실패했을 때 임시 말풍선 글 확인용
   const myId = getSessionUser()?.id ?? null; // 내 회원 번호 → toChatMessage 에서 '__me' 구분
   const serverId = g?.serverId; // 서버 모임 번호 (예시 모임이면 undefined → 서버 호출 안 함)
+  const { putServerGathering, updateProfile } = world;
+  const profileRef = useRef(world.profile); // 내 프로필 최신값 (참여자 명단과 비교용)
+  useEffect(() => {
+    profileRef.current = world.profile;
+  }, [world.profile]);
+
+  // 참여자 명단 새로 받기 → 바뀐 닉네임 · 프로필 사진 바로 반영 (내 프로필도 서버 값으로 맞춤)
+  const refreshPeople = useCallback(() => {
+    if (!serverId) return;
+    void fetchTogether(serverId).then((r) => {
+      if (!r.ok) return;
+      putServerGathering(toGathering(r.together, myId, r.members), r.members.some((m) => m.memberId === myId));
+      const mine = r.members.find((m) => m.memberId === myId);
+      const avatar = mine?.avatarUrl ?? 'initial';
+      if (mine && (mine.memberAlias !== profileRef.current.nickname || avatar !== profileRef.current.avatar)) {
+        updateProfile({ nickname: mine.memberAlias, avatar }); // 다른 기기에서 바꾼 내 프로필
+      }
+    });
+  }, [serverId, myId, putServerGathering, updateProfile]);
+
+  // 대화방에 들어올 때 · 참여자 창을 열 때 명단 새로 받기, 창이 열려 있는 동안은 3초마다
+  useEffect(() => {
+    refreshPeople();
+    if (!people) return;
+    const timer = window.setInterval(refreshPeople, 3000);
+    return () => window.clearInterval(timer);
+  }, [people, refreshPeople]);
 
   useEffect(() => {
     pendingRef.current = pending; // //추가 최신 임시 말풍선 목록 기억
@@ -74,6 +110,15 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
     [myId],
   );
 
+  // 메세지 수정 시 기존 메세지 덮어쓰기 후 수정 메세지 나옴 (같은 번호 말풍선만 교체)
+  const applyEdit = useCallback(
+    (edited: ServerChatMessage) => {
+      const next = toChatMessage(edited, myId);
+      setServerMessages((prev) => (prev.some((m) => m.id === next.id) ? prev.map((m) => (m.id === next.id ? next : m)) : prev));
+    },
+    [myId],
+  );
+
   useEffect(() => { // //수정 대화방에 있는 동안: 처음 한 번 REST + 그 뒤엔 웹소켓 소식 받기
     if (!serverId || !joined) return; // 서버 모임이고 참여 중일 때만
     let stop = false; // 화면을 나가면 true → 늦게 도착한 답은 버림
@@ -88,6 +133,7 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
       if (event.togetherId !== serverId) return; // 다른 모임 소식은 여기선 무시 (2단계에서 안 읽은 수로 씀)
       if (event.tempId) setPending((prev) => prev.filter((m) => m.id !== event.tempId)); // 내 임시 말풍선 치우기 (성공 · 실패 모두)
       if (event.type === 'MESSAGE' && event.chatMessage) mergeMessages([event.chatMessage]); // 새 글 · 입장 안내 → 바로 표시
+      if (event.type === 'EDIT' && event.chatMessage) applyEdit(event.chatMessage); // 메세지 수정 → 바로 반영
       if (event.type === 'ERROR') { // 내가 보낸 게 실패 (끝난 모임 · 300자 초과 …)
         const failed = pendingRef.current.find((m) => m.id === event.tempId); // 실패한 말풍선의 글
         if (failed) setText((t) => t || failed.text); // 입력칸이 비어 있으면 글을 되돌려 줌 → 다시 보내기 쉽게
@@ -112,7 +158,7 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
       offEvent();
       offConnection();
     };
-  }, [serverId, joined, mergeMessages, showToast]);
+  }, [serverId, joined, mergeMessages, applyEdit, showToast]);
   const messages = serverId ? [...serverMessages, ...pending] : g ? world.messagesOf(g.id) : []; // //수정 서버 모임 = 서버 대화 + 전송 중 말풍선, 예시 모임 = 기존 메모리 대화
   // [채팅 끝]
 
@@ -139,7 +185,6 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
 
   if (!g || !joined) return null;
   const me = world.profile.nickname;
-  const autosave = world.profile.privacy.autosave;
   // //추가 참여자 창 목록: 나 + 다른 참여자, 모임장이 맨 앞
   const participants = [
     { key: 'me', memberId: undefined as number | undefined, nickname: me, avatar: world.profile.avatar, host: !!g.mine, joinedAt: g.myJoinedAt },
@@ -147,10 +192,44 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
     ...g.members.map((m, i) => ({ key: m.memberId != null ? `id${m.memberId}` : `m${i}`, memberId: m.memberId, nickname: m.nickname, avatar: m.avatar ?? 'initial', host: m.role === '모임장', joinedAt: m.joinedAt })), // //수정 상대가 올린 프로필 사진 (없으면 첫 글자)
   ].sort((a, b) => Number(b.host) - Number(a.host));
 
+  // 메세지 수정 시작: 입력칸에 원래 내용
+  const startEdit = (m: ChatMessage) => {
+    setMenuFor(null);
+    if (!editing) draftRef.current = text;
+    setEditing(m);
+    setText(m.text);
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  };
+  // 메세지 수정 끝 (완료 · 취소)
+  const stopEdit = () => {
+    setEditing(null);
+    setText(draftRef.current);
+    draftRef.current = '';
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const v = text.trim();
     if (!v) return;
+    // 메세지 수정 중이면 새로 보내지 않고 수정 저장
+    if (editing && g.serverId) {
+      if (v === editing.text) { // 바뀐 게 없으면 저장 안 함
+        stopEdit();
+        return;
+      }
+      if (saving) return;
+      setSaving(true);
+      void editChatMessage(g.serverId, Number(editing.id), v).then((r) => {
+        setSaving(false);
+        if (!r.ok) { // 실패하면 수정 상태 유지
+          showToast(r.message ?? '메시지를 고치지 못했어요.', 'error');
+          return;
+        }
+        applyEdit(r.message); // 기존 메세지 덮어쓰기 후 수정 메세지 나옴
+        stopEdit();
+      });
+      return;
+    }
     // [채팅 시작] 켤 때 아래 줄들의 // 를 지우세요
     if (g.serverId) { // 서버 모임이면 서버에 저장
       const tempId = `t-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`; // //추가 임시 말풍선 번호 → 서버가 같은 번호를 돌려주면 짝 맞춤
@@ -177,7 +256,15 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
       title={g.title}
       subtitle={memberLine(g, me, true)}
       onBack={canGoBack ? back : () => replace({ name: 'gathering', id: g.id })}
-      trailing={<BellButton />}
+      trailing={
+        <>
+          {/* 대화방 메뉴 (신고 / 나가기) → 알림 아이콘 왼쪽 */}
+          <button type="button" className="nav-more" aria-label="대화방 메뉴" aria-haspopup="dialog" onClick={() => setMenu(true)}>
+            <img src={menuLines} alt="" width={21} height={21} />
+          </button>
+          <BellButton placement="center" />{/* 알림 창 화면 가운데 */}
+        </>
+      }
       contentClassName="chat-content"
       bottomNav={<BottomNav active="connections" />}
     >
@@ -206,18 +293,10 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
           const btn = peopleBtnRef.current;
           const screen = btn?.closest('.screen');
           if (btn && screen) setPeopleTop(btn.getBoundingClientRect().bottom - screen.getBoundingClientRect().top + 8);
-          setPeople(true);
-          // //추가 창을 열 때마다 서버에서 참여자 명단을 다시 받음 → 다른 사람이 바꾼 닉네임 · 프로필 사진이 바로 보임
-          //  (서버 TogetherMemberMapper 는 tbl_member 를 그때그때 join 해서 지금 닉네임을 줌. 받기 전까지는 갖고 있던 명단을 먼저 보여 줌)
-          if (serverId) {
-            void fetchTogether(serverId).then((r) => {
-              if (!r.ok) return;
-              world.putServerGathering(toGathering(r.together, myId, r.members), r.members.some((m) => m.memberId === myId));
-            });
-          }
+          setPeople(true); // 열리면 위 useEffect 가 명단을 새로 받음
         }}
       >
-        <img src={users} alt="" width={20} height={20} />
+        <img src={search} alt="" width={20} height={20} />{/* 돋보기 아이콘 */}
         <span>참여자 확인해요</span>
         <img className="people-chev" src={chevronRight} alt="" width={17} height={17} />
       </button>
@@ -268,7 +347,26 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
       <ol className="chat-list" aria-label="대화 내용" aria-live="polite" ref={listRef}>
         {messages.map((m) => (
           // //수정 닉네임 → 회원 번호(memberId)로 프로필 열기 (예시 대화는 번호가 없어 닉네임으로)
-          <Bubble key={m.id} m={m} me={me} onAuthor={(a) => push({ name: 'member', memberId: a.memberId, nickname: a.author, gatheringId: g.id })} />
+          <Bubble
+            key={m.id}
+            m={m}
+            me={me}
+            onAuthor={(a) => push({ name: 'member', memberId: a.memberId, nickname: a.author, gatheringId: g.id })}
+            // 메세지 수정: 서버에 저장된 내 메세지만 길게 누르기 가능 (전송 중 · 입장 안내 · 끝난 모임 제외)
+            onLongPress={serverId && g.status !== 'ended' && m.author === '__me' && /^\d+$/.test(m.id) ? (x) => setMenuFor(x.id) : undefined}
+            menu={
+              menuFor === m.id ? (
+                <>
+                  <div className="bubble-menu-backdrop" onClick={() => setMenuFor(null)} />{/* 바깥 누르면 닫기 */}
+                  <div className="bubble-menu" role="menu" aria-label="내 메시지 메뉴">
+                    <button type="button" role="menuitem" autoFocus onClick={() => startEdit(m)} onKeyDown={(e) => e.key === 'Escape' && setMenuFor(null)}>
+                      내용 수정
+                    </button>
+                  </div>
+                </>
+              ) : null
+            }
+          />
         ))}
       </ol>
 
@@ -279,6 +377,16 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
         </p>
       )}
 
+      {/* 메세지 수정 중 안내 (× = 취소) */}
+      {editing && (
+        <div className="chat-editing" role="status">
+          <span>메시지 수정 중</span>
+          <button type="button" aria-label="수정 취소" onClick={stopEdit}>
+            ×
+          </button>
+        </div>
+      )}
+
       <SafeForm className="chat-input" onSubmit={submit}>
         <button type="button" className="icon-button" aria-label="사진·파일 첨부" onClick={() => showToast('첨부 기능은 서버 연결 후 제공돼요.')}>
           <img src={plusBrand} alt="" width={20} height={20} />
@@ -286,45 +394,28 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
         <label className="sr-only" htmlFor="chat-text">
           메시지
         </label>
-        <input id="chat-text" value={text} maxLength={300} placeholder="메시지를 입력해 주세요" onChange={(e) => setText(e.target.value)} />
-        <button type="submit" className="chat-send" aria-label="보내기" disabled={!text.trim()}>
+        <input id="chat-text" ref={inputRef} value={text} maxLength={300} placeholder="메시지를 입력해 주세요" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && editing && stopEdit()} />{/* Esc = 수정 취소 */}
+        <button type="submit" className="chat-send" aria-label={editing ? '수정 완료' : '보내기'} disabled={!text.trim() || saving}>{/* 수정 중이면 "수정 완료" */}
           <img src={send} alt="" width={36} height={36} />
         </button>
       </SafeForm>
 
-      <div className="chat-foot">
-        <span>{autosave ? '여행 후 다시 볼 수 있어요' : '수첩에 저장하지 않는 중'}</span>{/* //수정 '수첩 저장 중 · 여행 후에도 다시 읽어요' → '여행 후 다시 볼 수 있어요' */}
-        <button type="button" className="link-button" onClick={() => setMenu(true)}>
-          신고 / 나가기
-        </button>
-      </div>
-      <p className="footnote">데모: 서버가 없어서 내가 보낸 메시지는 이 브라우저에만 저장되고 다른 참여자에게 전달되지 않아요.</p>
-
       {menu && (
-        <BottomSheet title="대화방 메뉴" onClose={() => setMenu(false)}>
+        <BottomSheet title="대화방 메뉴" placement="center" onClose={() => setMenu(false)}>{/* 화면 가운데 */}
           <div className="sheet-actions sheet-actions-stack">
+            {/* 모임 나가기 (모임장은 나갈 수 없음) */}
             <button
               type="button"
               className="btn-secondary"
+              disabled={!!g.mine}
               onClick={() => {
                 setMenu(false);
-                showToast('신고 기능은 서버 연결 후 제공돼요. 지금은 접수되지 않아요.');
+                setLeaving(true);
               }}
             >
-              신고하기 (연결 필요)
+              모임 나가기
             </button>
-            {!g.mine && (
-              <button
-                type="button"
-                className="btn-text btn-text-danger"
-                onClick={() => {
-                  setMenu(false);
-                  setLeaving(true);
-                }}
-              >
-                모임 나가기
-              </button>
-            )}
+            {g.mine && <p className="footnote">모임장은 나갈 수 없어요. 모임을 '완료'로 바꿔 주세요.</p>}
           </div>
         </BottomSheet>
       )}
@@ -335,6 +426,7 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
           message="대화방에서 나가요. 나중에 다시 참여할 수 있어요."
           confirmLabel="나가기"
           danger
+          placement="center" // 대화방 메뉴와 같은 가운데 위치
           onCancel={() => setLeaving(false)}
           onConfirm={async () => { // //수정 async: 서버 답을 기다렸다가 나감
             setLeaving(false);
@@ -356,8 +448,40 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
 }
 
 // //수정 onAuthor 에 닉네임 대신 메시지 전체를 넘김 → 부르는 쪽이 m.memberId(회원 번호)로 프로필을 열 수 있음
-export function Bubble({ m, me, onAuthor }: { m: ChatMessage; me: string; onAuthor?: (m: ChatMessage) => void }) {
+// onLongPress · menu: 메세지 수정 (수첩 화면에서는 안 씀)
+export function Bubble({ m, me, onAuthor, onLongPress, menu }: { m: ChatMessage; me: string; onAuthor?: (m: ChatMessage) => void; onLongPress?: (m: ChatMessage) => void; menu?: ReactNode }) {
   const mine = m.author === '__me';
+  // 메세지 수정: 0.5초 이상 누르면 메뉴 (일찍 떼거나 움직이면 취소)
+  const timer = useRef<number | null>(null);
+  const startAt = useRef({ x: 0, y: 0 });
+  const cancelPress = () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+  };
+  useEffect(() => cancelPress, []);
+  const press = onLongPress
+    ? {
+        onPointerDown: (e: PointerEvent) => {
+          startAt.current = { x: e.clientX, y: e.clientY };
+          cancelPress();
+          timer.current = window.setTimeout(() => {
+            timer.current = null;
+            onLongPress(m);
+          }, LONG_PRESS_MS);
+        },
+        onPointerMove: (e: PointerEvent) => {
+          if (Math.hypot(e.clientX - startAt.current.x, e.clientY - startAt.current.y) > PRESS_MOVE_PX) cancelPress();
+        },
+        onPointerUp: cancelPress,
+        onPointerLeave: cancelPress,
+        onPointerCancel: cancelPress,
+        onContextMenu: (e: { preventDefault: () => void }) => { // 브라우저 기본 메뉴 대신 수정 메뉴 (PC 오른쪽 클릭)
+          e.preventDefault();
+          cancelPress();
+          onLongPress(m);
+        },
+      }
+    : {};
   // [채팅 시작] 켤 때 아래 줄의 // 를 지우세요
   if (m.author === '__notice') return <li className="chat-date">{m.text}</li>; // "OO님이 들어왔어요." 안내는 말풍선 대신 가운데 작은 글씨
   // [채팅 끝]
@@ -374,7 +498,17 @@ export function Bubble({ m, me, onAuthor }: { m: ChatMessage; me: string; onAuth
           {m.role ? ` · ${m.role}` : ''}
         </span>
       )}
-      <p className="bubble">{m.text}</p>
+      <p
+        className={`bubble ${onLongPress ? 'is-pressable' : ''}`}
+        {...press}
+        tabIndex={onLongPress ? 0 : undefined}
+        onKeyDown={onLongPress ? (e) => e.key === 'Enter' && onLongPress(m) : undefined}
+        aria-label={onLongPress ? `내 메시지: ${m.text}${m.edited ? ' (수정)' : ''}. 길게 누르면 수정할 수 있어요` : undefined}
+      >
+        {m.text}
+        {m.edited && <span className="bubble-edited"> (수정)</span>}{/* 수정된 메세지 표시 */}
+      </p>
+      {menu}{/* "내용 수정" 메뉴 */}
       <span className="bubble-time">{m.time}</span>
     </li>
   );
