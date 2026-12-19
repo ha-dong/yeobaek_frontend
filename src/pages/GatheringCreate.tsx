@@ -18,8 +18,9 @@ import { GatheringPlacePicker } from './GatheringPlacePicker'; // //추가 "지�
 import { getSessionUser } from '../lib/session';
 import { mapProviderOf, tripDates, useTrips } from '../lib/tripStore';
 import { GatheringKind, useWorld } from '../lib/worldStore';
-import { MAX_TASTES, TASTES } from '../lib/tastes'; // //수정 취향 목록 · 최대 개수를 공용 파일로 옮김 (인연 화면 취향 검색과 같이 씀)
+import { MAX_TASTES, TASTES, tasteLabel } from '../lib/tastes'; // //수정 취향 목록 · 최대 개수를 공용 파일로 옮김 (인연 화면 취향 검색과 같이 씀) // //수정 tasteLabel 추가 → 디저트를 "후식" 으로 보여 줌
 
+const TASTES_FOLDED = 6; // //추가 취향 칸을 접어 둘 때 보이는 개수 (한 줄 3칸 × 2줄)
 const MAX_PHOTOS = 1; // //수정 10장 → 1장 (대표사진 하나만)
 const MIN_PEOPLE = 2; // //추가 최대 인원 슬라이더 시작값 (모임장인 나 + 참여자 1명)
 const MAX_PEOPLE = 6; // //추가 최대 인원 슬라이더 끝값 (나를 포함해 6명까지)
@@ -108,6 +109,7 @@ export function GatheringCreate() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [tasteFull, setTasteFull] = useState(false); // //추가 5개를 고른 뒤 또 누르면 true → "5개 넘으면 더 이상 고를 수 없어요." 안내
   const [dragOver, setDragOver] = useState(false); // //추가 [끌어다 놓기] 사진을 끌고 사진 줄 위에 올라와 있는지 → 점선 강조
+  const [tastesOpen, setTastesOpen] = useState(() => (form.tastes ?? []).some((t) => TASTES.indexOf(t as (typeof TASTES)[number]) >= TASTES_FOLDED)); // //추가 취향 "더 보기" 펼침 여부 · 임시 글에 접힌 쪽(7번째~) 취향이 골라져 있으면 처음부터 펼쳐 둠
 
   // 화면을 나갔다 와도 입력값이 남도록 임시 저장
   useEffect(() => {
@@ -138,7 +140,7 @@ export function GatheringCreate() {
   const people = max >= MIN_PEOPLE && max <= MAX_PEOPLE ? max : MIN_PEOPLE; // //수정 슬라이더 값: 아직 안 밀었으면(빈칸) 2명부터 시작 (전에는 0 = 안 정함)
   const errors = {
     title: !form.title.trim() ? '모임 이름을 정해야 해요.' : form.title.trim().length < 2 ? '모임 이름은 2자 이상 적어 주세요.' : '', // //수정 "제목" → "모임 이름" (경고 방식은 그대로)
-    description: form.description.trim().length < 10 ? '다른 분들이 믿고 찾아올 수 있도록 10자 이상 적어 주세요.' : '',
+    description: !form.description.trim() ? '모임 내용을 적어 주세요.' : '', // //수정 10자 이상 → 1자 이상 (빈칸·띄어쓰기만 있을 때만 막음, 서버 isEmpty 검사와 같은 기준)
     kind: !form.kind || !form.distance ? '모임 성격(식사·관광지)과 거리(근처·다른 지역)를 하나씩 골라 주세요.' : '',
     maxPeople: people < MIN_PEOPLE || people > MAX_PEOPLE ? '최대 인원은 나를 포함해 2~6명이에요.' : '', // //수정 슬라이더가 2~6 만 고를 수 있어서 "정해 주세요" 안내는 없어짐 (안전용 검사만 남김)
     place: !form.picked || !form.place.trim() ? '지도에서 모이는 위치를 골라 주세요.' : '', // //수정 글자 칸이 없어지고 지도에서 고른 장소명이 모이는 위치가 됨
@@ -378,16 +380,20 @@ export function GatheringCreate() {
         <span className="form-title" id="taste-title">
           모임의 여행 취향 (<b className="people-now">{tastes.length}</b> / {MAX_TASTES})
         </span>
-        <div className="purpose-chips taste-chips" role="group" aria-labelledby="taste-title">
-          {TASTES.map((t) => {
+        <div className="purpose-chips taste-chips" id="taste-chips" role="group" aria-labelledby="taste-title">
+          {(tastesOpen ? TASTES : TASTES.slice(0, TASTES_FOLDED)).map((t) => { // //수정 접혀 있으면 앞 6칸(3칸 × 2줄)만, 펼치면 14칸 모두 (나머지는 밑으로 이어서 나옴)
             const on = tastes.includes(t);
             return (
               <button key={t} type="button" aria-pressed={on} className={`purpose-chip ${on ? 'is-on' : ''}`} onClick={() => toggleTaste(t)}>
-                {t}
+                {tasteLabel(t)}{/* //수정 t → tasteLabel(t) : 디저트는 "후식" 으로 보임 (보내는 값은 t 그대로) */}
               </button>
             );
           })}
         </div>
+        <button type="button" className="taste-more" aria-expanded={tastesOpen} aria-controls="taste-chips" onClick={() => setTastesOpen((o) => !o)}>{/* //추가 더 보기 ↔ 접기 */}
+          {tastesOpen ? '접기' : '더 보기'}
+          <span className={`taste-more-arrow ${tastesOpen ? 'is-open' : ''}`} aria-hidden="true"></span>{/* //추가 펼치면 화살표가 위로 뒤집힘 */}
+        </button>
         {tasteFull ? (
           <span className="inline-error" role="status">5개 넘으면 더 이상 고를 수 없어요.</span>
         ) : (

@@ -523,7 +523,8 @@ img {
   filter: brightness(0.92);
 }
 
-.btn-primary:disabled {
+.btn-primary:disabled,
+.btn-secondary:disabled { /* 누를 수 없는 버튼은 흐리게 (대화방 메뉴: 모임장의 "모임 나가기") */
   opacity: 0.55;
 }
 
@@ -4964,10 +4965,24 @@ button.rail-card:hover {
 .screen[data-frame='Mobile 19 Group Chat'] .chat-content {
   min-height: 0;
   overflow: hidden;
+  padding-bottom: 12px; /* 입력칸을 아래로 (기본 24px) */
 }
 
 .screen[data-frame='Mobile 19 Group Chat'] .chat-content > :not(.chat-list) {
   flex-shrink: 0; /* 안내 상자 · 버튼 · 입력칸은 줄어들지 않음 */
+}
+
+.screen[data-frame='Mobile 16 Connections'] .sheet-backdrop.is-center,
+.screen[data-frame='Mobile 19 Group Chat'] .sheet-backdrop.is-center {
+  position: absolute; /* 대화방 알림 · 메뉴 창, 인연 취향 찾기 창: 브라우저 창이 아니라 휴대폰 화면 가운데 */
+}
+
+.screen[data-frame='Mobile 19 Group Chat'] .nav-bar {
+  position: static; /* 알림 창이 머리줄이 아니라 휴대폰 화면 기준으로 자리 잡게 */
+}
+
+.screen[data-frame='Mobile 19 Group Chat'] .chat-input {
+  position: static; /* 대화 목록과 겹치지 않게 (sticky bottom: 88px 해제) */
 }
 
 .screen[data-frame='Mobile 19 Group Chat'] .chat-list {
@@ -5235,6 +5250,67 @@ button.rail-card:hover {
   color: var(--brand-600);
 }
 
+/* 메세지 수정 */
+.bubble-edited { /* (수정) 표시 */
+  font-size: 11px;
+  opacity: 0.75;
+}
+.bubble.is-pressable { /* 길게 누르는 동안 글자 선택 · 기본 메뉴 막기 */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  cursor: pointer;
+}
+.bubble-menu { /* "내용 수정" 메뉴 */
+  position: relative;
+  z-index: 31;
+  display: flex;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 4px 16px rgba(13, 40, 84, 0.18);
+}
+.bubble-menu button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--brand-700);
+}
+.bubble-menu-backdrop { /* 메뉴 바깥 누르면 닫기 (투명) */
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+}
+.chat-editing { /* "메시지 수정 중 ×" 줄 */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: 12px;
+  background: var(--sky-150);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--brand-700);
+}
+.chat-content .chat-editing {
+  margin-top: auto;
+}
+.chat-content .chat-editing + .chat-input {
+  margin-top: 0;
+}
+.chat-editing button {
+  min-width: 32px;
+  min-height: 32px;
+  border: 0;
+  background: none;
+  font-size: 18px;
+  color: var(--brand-600);
+}
+
 .chat-input {
   display: flex;
   align-items: center;
@@ -5274,18 +5350,6 @@ button.rail-card:hover {
 
 .chat-send:disabled {
   opacity: 0.4;
-}
-
-.chat-foot {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 11px;
-  color: var(--brand-600);
-}
-
-.chat-foot .link-button {
-  font-size: 11px;
 }
 
 .lock-card {
@@ -8239,6 +8303,57 @@ button.map-marker {
   background: var(--mist-100);
   cursor: pointer;
 }
+/* //추가 [모임 만들기] 모임의 여행 취향 14칸: 위 성격 · 거리 칸과 같은 알약 모양, 3칸씩 가운데 정렬 */
+.gather-form .taste-chips {
+  grid-template-columns: repeat(3, 92px);
+  gap: 10px 14px;
+  margin-top: 4px;
+}
+.gather-form .taste-chips .purpose-chip {
+  width: 92px;
+}
+/* //추가 [모임 만들기] 취향 "더 보기 ⌄" ↔ "접기 ⌃": 칸 바로 밑 가운데, 작은 글자 버튼 */
+.gather-form .taste-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px auto 0; /* 가운데 */
+  min-height: 36px; /* 손가락으로 누르기 좋은 높이 */
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--brand-600);
+}
+.gather-form .taste-more-arrow { /* ⌄ 모양: 네모의 오른쪽·아래 선만 그리고 45° 돌림 */
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.2s;
+}
+.gather-form .taste-more-arrow.is-open { /* 펼치면 ⌃ 로 뒤집힘 */
+  transform: translateY(2px) rotate(-135deg);
+}
+
+/* //수정 [모임 상세] 정보 칸 장소 줄 오른쪽 지도 아이콘 버튼 (누르면 모임 위치 지도 · "모임 취향" 은 없앰) */
+.info-map-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 44px; /* 휴대폰에서 손가락으로 누르기 좋은 크기 */
+  height: 44px;
+  margin-left: auto; /* 장소 글자 오른쪽 끝으로 */
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--mist-100);
+  cursor: pointer;
+}
 
 .memory-thumb img {
   width: 100%;
@@ -8661,4 +8776,50 @@ button.empty-day {
 /* AI 추천 카드: 여백 회원 추천 수 */
 .sugg-members {
   font-weight: 700;
+}
+.info-map-button img {
+  margin: 0; /* .info-line img 의 위쪽 여백(2px) 없애고 동그라미 가운데에 */
+}
+
+/* //추가 [인연] 취향 검색 버튼: 취향을 고른 동안 오른쪽 위에 고른 개수 */
+.taste-filter-button {
+  position: relative;
+}
+.taste-filter-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--brand-700);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* //추가 [인연] 취향 검색 시트: 모임 만들기 취향 칸과 같은 알약 모양, 3칸씩 */
+.taste-filter-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.taste-filter-count {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--brand-700);
+}
+.taste-filter-chips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.taste-filter-chips .purpose-chip {
+  padding: 9px 0;
+  font-size: 14px;
+  text-align: center;
 }
