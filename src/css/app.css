@@ -5697,7 +5697,7 @@ button.rail-card:hover {
 }
 
 /* ------------------------------------------------------------------
- * Mobile 16 ✦ 여백 도우미 (AI 챗봇 데모)
+ * Mobile 16 ✦ 여백 도우미 (AI 챗봇)
  * ------------------------------------------------------------------ */
 .filter-row {
   flex-wrap: wrap;
@@ -5729,6 +5729,43 @@ button.rail-card:hover {
 .assistant-notice strong {
   display: block;
   font-size: 12px;
+}
+
+/* 타이핑되듯 나오는 답의 깜빡이는 커서 */
+.typed-text::after {
+  content: '';
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
+  background: currentColor;
+  animation: typed-cursor 0.8s steps(2, jump-none) infinite;
+}
+
+@keyframes typed-cursor {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.assistant-trip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--brand-600);
+}
+
+.assistant-actions .choice-chip {
+  padding: 8px 12px;
+  border-color: var(--brand-300);
+  font-size: 12px;
+}
+
+.assistant-actions .choice-chip:disabled {
+  opacity: 0.5;
 }
 
 .assistant-list .bubble {

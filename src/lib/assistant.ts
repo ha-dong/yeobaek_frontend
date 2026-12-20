@@ -1,10 +1,8 @@
 /**
- * Mobile 16 ✦ 버튼 — "여백 도우미" 챗봇 (프론트엔드 데모)
+ * 여백 도우미의 정해진 답 — AI 서버를 쓸 수 없을 때 대신 보여 준다 (평소에는 api/assistant.ts 로 AI 에게 묻는다)
  *
- * ⚠️ 실제 AI(LLM)와 연결되어 있지 않습니다.
  * 질문에 들어 있는 낱말(식사·관광·참여·만들기·안전 등)을 보고,
- * 이 기기에 저장된 모임·여행 데이터로 정해진 형식의 답을 만드는 규칙 기반 응답기입니다.
- * 실제 AI를 붙일 때는 `answer()`를 서버(LLM API) 호출로 바꾸면 화면 코드는 그대로 쓸 수 있습니다.
+ * 화면에 불러온 모임·여행 데이터로 정해진 형식의 답을 만드는 규칙 기반 응답기입니다.
  */
 import { formatMDW } from './dates';
 import { findGap, formatDuration } from './nearby';
@@ -15,14 +13,21 @@ export interface AssistantContext {
   gatherings: Gathering[];
   isJoined: (id: string) => boolean;
   memberCount: (g: Gathering) => number;
+  /** 기준 여행 (하나로 정해졌을 때만) */
   trip?: Trip;
+  /** 고를 수 있는 여행이 여러 개인데 아직 안 골랐으면 true → needTrip 으로 되묻는다 */
+  tripUnclear?: boolean;
   nickname: string;
 }
 
 export interface AssistantReply {
   text: string;
   actions?: AssistantAction[];
+  /** true 면 어느 여행인지 회원에게 골라 달라고 한다 */
+  needTrip?: boolean;
 }
+
+export const ASK_TRIP = '여행이 여러 개예요. 어느 여행을 기준으로 볼까요?';
 
 /** 처음 열었을 때와 답이 애매할 때 보여 주는 추천 질문 */
 export const QUICK_QUESTIONS = [
@@ -65,7 +70,7 @@ export function answer(raw: string, ctx: AssistantContext): AssistantReply {
   // 모임 만들기
   if (has(q, /(만들|개설|열고|열래|모집|주최|호스트)/)) {
     return {
-      text: '모임은 이렇게 만들어요.\n1. 제목과 자세한 내용을 적어요.\n2. 식사/관광지, 근처/다른 지역을 하나씩 골라요.\n3. 최대 인원(나 포함 2~6명), 모이는 위치·시간을 정해요.\n만든 모임은 지금은 이 기기에서만 보여요.',
+      text: '모임은 이렇게 만들어요.\n1. 제목과 자세한 내용을 적어요.\n2. 식사/관광지, 근처/다른 지역을 하나씩 골라요.\n3. 최대 인원(나 포함 2~6명), 모이는 위치·시간을 정해요.',
       actions: [{ label: '모임 만들기', route: { name: 'gatheringNew' } }],
     };
   }
@@ -81,13 +86,14 @@ export function answer(raw: string, ctx: AssistantContext): AssistantReply {
   // 참여 방법
   if (has(q, /(참여하|참여 방법|가입|들어가|조인|join)/)) {
     return {
-      text: '모임 카드를 눌러 상세 화면에서 "이 모임에 참여하기"를 누르면 돼요. 참여하면 모임 대화방에 들어갈 수 있고, 대화는 수첩에 저장돼요.',
+      text: '모임 카드를 눌러 상세 화면에서 "이 모임에 참여하기"를 누르면 돼요. 참여하면 모임 대화방에 들어갈 수 있어요.',
       actions: openActions(open.filter((g) => !ctx.isJoined(g.id) && !g.mine)),
     };
   }
 
   // 시간 겹침 · 내 일정 기준
   if (has(q, /(겹치|시간|일정|여행|날짜|언제)/)) {
+    if (ctx.tripUnclear) return { text: ASK_TRIP, needTrip: true };
     if (!ctx.trip || !dates.length) {
       return {
         text: '저장한 여행이 없어서 시간을 비교할 수 없어요. 여행을 먼저 만들면 겹치는 모임을 찾아 드릴게요.',
@@ -138,6 +144,7 @@ export function answer(raw: string, ctx: AssistantContext): AssistantReply {
 
   // 근처 장소 추천은 Mobile 13으로 안내
   if (has(q, /(추천|여백|빈 ?시간|갈 ?만한|어디|장소)/)) {
+    if (ctx.tripUnclear) return { text: ASK_TRIP, needTrip: true };
     const t = ctx.trip;
     return t && t.startDate
       ? {
@@ -156,6 +163,6 @@ export function answer(raw: string, ctx: AssistantContext): AssistantReply {
   }
 
   return {
-    text: '아직 이 질문은 이해하지 못했어요. 지금은 데모 도우미라서 모임 찾기·참여·만들기·안전 수칙·시간 겹침 질문에 답할 수 있어요. 아래 추천 질문을 눌러 보세요.',
+    text: '아직 이 질문은 이해하지 못했어요. 지금은 AI를 쓸 수 없어서 모임 찾기·참여·만들기·안전 수칙·시간 겹침 질문에 답할 수 있어요. 아래 추천 질문을 눌러 보세요.',
   };
 }

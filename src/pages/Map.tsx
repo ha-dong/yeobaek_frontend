@@ -443,7 +443,7 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
               type="button"
               className="map-fab"
               onClick={() => setAssistant(true)}
-              aria-label="여백 도우미(AI 챗봇 데모) 열기"
+              aria-label="여백 도우미(AI 챗봇) 열기"
               aria-haspopup="dialog"
             >
               <img src={sparkles} alt="" width={24} height={24} />

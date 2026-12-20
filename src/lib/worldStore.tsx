@@ -38,7 +38,6 @@ export type GatheringKind = 'dining' | 'sightseeing';
 export interface Member {
   memberId?: number; // //추가 회원 번호 (서버 모임만). 프로필 화면은 닉네임이 아니라 이 번호로 찾아요 → 닉네임을 바꿔도 같은 사람
   nickname: string;
-  memberId?: number; // //추가 서버 회원 번호 (서버 모임만) → 누르면 진짜 회원 프로필(GET /api/profile/{번호})
   role?: string; // '모임장' 등
   icon?: 'sun' | 'camera' | 'cloud' | 'footprints' | 'heart';
   joinedAt?: string; // //추가 들어온 시간 (서버 모임만, "2026-11-30T20:29:19") → 대화방 참여자 창
@@ -117,8 +116,10 @@ interface WorldData {
   chats: Record<string, ChatMessage[]>;
   /** 대화 기록을 직접 지운 모임 */
   archiveDeleted: string[];
-  /** Mobile 16 ✦ 버튼 — 여백 도우미(챗봇 데모) 대화 기록 */
+  /** Mobile 16 ✦ 버튼 — 여백 도우미(챗봇) 대화 기록 */
   assistantLog: AssistantMessage[];
+  /** 도우미에게 골라 준 기준 여행 (서버 여행 번호, 안 골랐으면 null) */
+  assistantTripId: number | null;
 }
 
 export interface AssistantAction {
@@ -133,6 +134,10 @@ export interface AssistantMessage {
   text: string;
   time: string;
   actions?: AssistantAction[];
+  /** 어느 여행인지 묻는 말풍선의 버튼들. question 이 있으면 고른 뒤 그 질문에 이어서 답한다 */
+  tripChoice?: { question: string | null; trips: { tripId: number; label: string }[] };
+  /** AI 답이 아니라 정해진 답인지 */
+  basic?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -184,6 +189,7 @@ function defaultWorld(): WorldData {
     chats: {},
     archiveDeleted: [],
     assistantLog: [],
+    assistantTripId: null,
   };
 }
 
@@ -214,6 +220,7 @@ interface WorldApi extends WorldData {
   deleteArchive: (id: string) => void;
   addAssistant: (msgs: AssistantMessage[]) => void;
   clearAssistant: () => void;
+  setAssistantTrip: (tripId: number | null) => void;
 }
 
 const WorldContext = createContext<WorldApi | null>(null);
@@ -350,7 +357,8 @@ export function WorldProvider({
     (msgs: AssistantMessage[]) => setData((d) => ({ ...d, assistantLog: [...d.assistantLog, ...msgs].slice(-60) })),
     [],
   );
-  const clearAssistant = useCallback(() => setData((d) => ({ ...d, assistantLog: [] })), []);
+  const clearAssistant = useCallback(() => setData((d) => ({ ...d, assistantLog: [], assistantTripId: null })), []);
+  const setAssistantTrip = useCallback((tripId: number | null) => setData((d) => ({ ...d, assistantTripId: tripId })), []);
 
   const value = useMemo<WorldApi>(
     () => ({
@@ -374,9 +382,10 @@ export function WorldProvider({
       deleteArchive,
       addAssistant,
       clearAssistant,
+      setAssistantTrip,
     }),
     // //수정 의존성 배열에 putServerGatherings, putServerGathering 추가 (이 값들이 바뀌면 다시 묶어 줌)
-    [data, gatherings, getGathering, isJoined, memberCount, messagesOf, updateProfile, setPrefs, dismissPlace, restorePlaces, setExpanded, join, leave, createGathering, putServerGatherings, putServerGathering, sendMessage, deleteArchive, addAssistant, clearAssistant],
+    [data, gatherings, getGathering, isJoined, memberCount, messagesOf, updateProfile, setPrefs, dismissPlace, restorePlaces, setExpanded, join, leave, createGathering, putServerGatherings, putServerGathering, sendMessage, deleteArchive, addAssistant, clearAssistant, setAssistantTrip],
   );
 
   return <WorldContext.Provider value={value}>{children}</WorldContext.Provider>;
