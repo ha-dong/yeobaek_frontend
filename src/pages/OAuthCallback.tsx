@@ -1,3 +1,4 @@
+import { RETRY_MESSAGE } from '../api/error';
 import { useEffect, useRef } from 'react';
 import { ScreenShell } from '../components/ScreenShell';
 import { refreshSession } from '../api/auth';
@@ -18,7 +19,7 @@ export function OAuthCallback() {
     started.current = true;
     void refreshSession().then((result) => {
       if (result.ok) reset({ name: 'home', welcome: 'login' });
-      else reset({ name: 'login', error: '소셜 로그인을 완료하지 못했어요. 다시 시도해 주세요.' });
+      else reset({ name: 'login', error: RETRY_MESSAGE });
     });
   }, [reset]);
 

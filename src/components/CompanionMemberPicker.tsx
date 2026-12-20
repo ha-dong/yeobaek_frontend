@@ -1,3 +1,4 @@
+import { RETRY_MESSAGE } from '../api/error';
 import { useEffect, useRef, useState } from 'react';
 import { fetchFriends, FriendDTO, searchMembers } from '../api/friends';
 import { Avatar } from './WorldParts';
@@ -30,7 +31,7 @@ export function CompanionMemberPicker({
       const result = trimmed ? await searchMembers(trimmed) : await fetchFriends();
       if (ticket !== latest.current) return; // 더 새 검색이 있으면 무시
       if (result.ok) setList(result.list);
-      else setError(result.message ?? '회원을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.');
+      else setError(result.message ?? RETRY_MESSAGE);
     };
     const timer = window.setTimeout(() => void load(), trimmed ? 300 : 0);
     return () => {

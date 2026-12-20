@@ -1,3 +1,4 @@
+import { RETRY_MESSAGE } from '../api/error';
 import { useEffect, useState } from 'react';
 import { ScreenShell } from '../components/ScreenShell';
 import { BellButton, BottomNav, ConfirmDialog } from '../components/TripParts';
@@ -136,7 +137,7 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
         push({ name: 'chat', id: g.id });
       } else {
         // full(꽉 참) · not_open(모집 끝) · not_found(없는 모임) · network(서버 꺼짐) 등은 서버 문구 그대로
-        showToast(r.message ?? '모임에 참여하지 못했어요.', 'error');
+        showToast(r.message ?? RETRY_MESSAGE, 'error');
       }
       return;
     }
@@ -167,7 +168,7 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
     await refresh(g.serverId); // //추가 바뀐 상태를 다시 받아 → closed 값이 바뀌어 참여 버튼 · 칩이 바로 바뀜
     setBusy(false);
     const done = { open: '다시 모집을 시작했어요.', close: '모집을 마감했어요. 새로 들어올 수 없어요.', ended: '모임을 끝냈어요. 대화는 읽기만 할 수 있어요.' }; // //추가 상태별 안내
-    showToast(r.ok ? done[next] : r.message ?? '모임 상태를 바꾸지 못했어요.', r.ok ? 'success' : 'error'); // //추가 실패하면 서버 문구(예: 모임장만 할 수 있어요) 그대로
+    showToast(r.ok ? done[next] : r.message ?? RETRY_MESSAGE, r.ok ? 'success' : 'error'); // //추가 실패하면 서버 문구(예: 모임장만 할 수 있어요) 그대로
   };
 
   return (
@@ -397,7 +398,7 @@ export function GatheringDetail({ route }: { route: Extract<Route, { name: 'gath
               const r = await leaveTogether(g.serverId); // DELETE /api/together/{번호}/join → 서버에서 인원 -1
               await refresh(g.serverId);                 // 줄어든 인원 · 내 참여 상태(참여 전) 다시 받기
               setBusy(false);
-              showToast(r.ok ? '모임에서 나왔어요.' : r.message ?? '모임에서 나가지 못했어요.', r.ok ? 'info' : 'error');
+              showToast(r.ok ? '모임에서 나왔어요.' : r.message ?? RETRY_MESSAGE, r.ok ? 'info' : 'error');
               return;
             }
 

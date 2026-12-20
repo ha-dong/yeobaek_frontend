@@ -1,3 +1,4 @@
+import { logError, RETRY_MESSAGE } from '../../api/error';
 import { KeyboardEvent, useEffect, useId, useRef, useState } from 'react';
 import { hasKey } from '../core/config';
 import { getSearcher } from '../core/engines';
@@ -77,9 +78,9 @@ export function PlaceSearchBox({
         })
         .catch((e) => {
           if (mine !== ticket.current) return;
-          console.error(e);
+          logError('장소 검색', e);
           setResults(null);
-          setError('장소를 찾지 못했어요. 이름만 입력해도 저장할 수 있어요.');
+          setError(`${RETRY_MESSAGE} 이름만 입력해도 저장할 수 있어요.`);
         });
     }, DEBOUNCE_MS);
     return () => window.clearTimeout(timer);

@@ -1,3 +1,4 @@
+import { logError, RETRY_MESSAGE, userMessage } from '../api/error';
 import { SafeForm } from '../components/SafeForm';
 import { FormEvent, PointerEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react'; // //수정 useCallback 추가 (메시지 합치기 함수를 한 번만 만듦) · PointerEvent, ReactNode: 메세지 수정용
 import { ScreenShell } from '../components/ScreenShell';
@@ -137,7 +138,8 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
       if (event.type === 'ERROR') { // 내가 보낸 게 실패 (끝난 모임 · 300자 초과 …)
         const failed = pendingRef.current.find((m) => m.id === event.tempId); // 실패한 말풍선의 글
         if (failed) setText((t) => t || failed.text); // 입력칸이 비어 있으면 글을 되돌려 줌 → 다시 보내기 쉽게
-        showToast(event.error ?? '메시지를 보내지 못했어요.', 'error'); // 서버 문구 그대로
+        logError('메시지 보내기', { reason: event.reason, message: event.error }); // 자세한 내용은 console 에만
+        showToast(userMessage(event.reason, event.error), 'error'); // 끝난 모임 · 300자 초과 같은 안내만 서버 문구 그대로
       }
     });
 
@@ -149,7 +151,8 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
       }
       if (pendingRef.current.length > 0) { // 끊김 + 전송 중이던 말풍선이 있으면
         setPending([]); // 치우고 (저장됐으면 다시 연결될 때 load 로 나타남)
-        showToast('연결이 끊겼어요. 보낸 메시지가 안 보이면 다시 보내 주세요.', 'error');
+        logError('채팅', '메시지를 보내는 중에 웹소켓 연결이 끊김');
+        showToast(RETRY_MESSAGE, 'error');
       }
     });
 
@@ -222,7 +225,7 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
       void editChatMessage(g.serverId, Number(editing.id), v).then((r) => {
         setSaving(false);
         if (!r.ok) { // 실패하면 수정 상태 유지
-          showToast(r.message ?? '메시지를 고치지 못했어요.', 'error');
+          showToast(r.message ?? RETRY_MESSAGE, 'error');
           return;
         }
         applyEdit(r.message); // 기존 메세지 덮어쓰기 후 수정 메세지 나옴
@@ -238,7 +241,7 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
       } else { // 연결이 끊겨 있으면 REST 로 대신 (예전 방식)
         void sendChatMessage(g.serverId, v).then((r) => { // POST /api/together/{번호}/chat/messages → 저장 + 다른 참여자에게도 웹소켓 배달
           if (r.ok) mergeMessages([r.message]); // //수정 다시 읽기(tick) 대신 받은 메시지를 바로 붙임
-          else showToast(r.message ?? '메시지를 보내지 못했어요.', 'error'); // 끝난 모임 · 300자 초과 등은 서버 문구 그대로
+          else showToast(r.message ?? RETRY_MESSAGE, 'error'); // 끝난 모임 · 300자 초과 등은 서버 문구 그대로
         });
       }
       setText(''); // 입력칸 비우기
@@ -433,7 +436,7 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
             if (g.serverId) { // //추가 서버 모임이면 서버에서도 나가기 → DELETE /api/together/{번호}/join (인원 -1)
               const r = await leaveTogether(g.serverId);
               if (!r.ok) { // //추가 실패(모임장 · 서버 꺼짐 등)면 나가지 않고 이유만 보여 줌
-                showToast(r.message ?? '모임에서 나가지 못했어요.', 'error');
+                showToast(r.message ?? RETRY_MESSAGE, 'error');
                 return;
               }
             }

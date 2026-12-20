@@ -1,3 +1,4 @@
+import { logError, RETRY_MESSAGE } from '../api/error';
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { shrinkPhoto } from '../api/notes';
 import { savePlace } from '../api/places';
@@ -153,7 +154,8 @@ export function PostEdit({ route }: { route: Extract<Route, { name: 'postEdit' }
         photoKey.current += 1;
         const photo = { key: photoKey.current, blob, url };
         edit(() => setNewPhotos((l) => (l.length + oldPhotos.length < PHOTO_MAX ? [...l, photo] : l)));
-      } catch {
+      } catch (error) {
+        logError('사진 읽기', error);
         showToast('사진을 읽지 못했어요. 다른 사진을 골라 주세요.', 'error');
       }
     }
@@ -173,7 +175,7 @@ export function PostEdit({ route }: { route: Extract<Route, { name: 'postEdit' }
       const saved = place.id != null ? { ok: true as const, place: { id: place.id } } : await savePlace({ ...place, name: place.name.trim() });
       if (!saved.ok) {
         setBusy(false);
-        showToast(saved.message ?? '장소를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.', 'error');
+        showToast(saved.message ?? RETRY_MESSAGE, 'error');
         return;
       }
       placeId = saved.place.id;

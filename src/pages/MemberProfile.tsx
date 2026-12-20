@@ -1,3 +1,4 @@
+import { RETRY_MESSAGE } from '../api/error';
 import { useCallback, useEffect, useState } from 'react';
 import { fetchProfile } from '../api/profile';
 import { ScreenShell } from '../components/ScreenShell';
@@ -101,7 +102,7 @@ export function MemberProfile({ route }: { route: Extract<Route, { name: 'member
       if (!result.ok) {
         setLoad({
           state: 'error',
-          message: result.reason === 'not_found' ? '회원을 찾지 못했어요.' : result.message ?? '프로필을 불러오지 못했어요.',
+          message: result.message ?? RETRY_MESSAGE,
         });
         return;
       }

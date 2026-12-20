@@ -1,3 +1,4 @@
+import { RETRY_MESSAGE } from '../api/error';
 import { useEffect, useRef } from 'react';
 import { saveSettings, ProfileSettingsRequest } from '../api/profile';
 import { ScreenShell } from '../components/ScreenShell';
@@ -29,7 +30,7 @@ export function Settings({ route }: { route: Extract<Route, { name: 'settings' }
     const result = await saveSettings(patch);
     if (!result.ok) {
       updateProfile(previous);
-      showToast(result.message ?? '설정을 저장하지 못했어요. 다시 시도해 주세요.', 'error');
+      showToast(result.message ?? RETRY_MESSAGE, 'error');
       return false;
     }
     return true;

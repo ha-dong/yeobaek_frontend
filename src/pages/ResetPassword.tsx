@@ -1,3 +1,4 @@
+import { RETRY_MESSAGE } from '../api/error';
 import { SafeForm } from '../components/SafeForm';
 import { FormEvent, useState } from 'react';
 import { ScreenShell } from '../components/ScreenShell';
@@ -44,8 +45,8 @@ export function ResetPassword({ route }: { route: Extract<Route, { name: 'newPas
         result.reason === 'same_as_before'
           ? '이전에 사용한 비밀번호예요. 다른 비밀번호를 입력해 주세요.'
           : result.reason === 'not_found' || result.reason === 'not_verified'
-            ? '계정을 확인하지 못했어요. 처음부터 다시 시도해 주세요.'
-            : result.message ?? '비밀번호를 변경하지 못했어요. 잠시 후 다시 시도해 주세요.',
+            ? '처음부터 다시 시도해 주세요.'
+            : result.message ?? RETRY_MESSAGE,
       );
       return;
     }

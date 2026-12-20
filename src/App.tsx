@@ -27,6 +27,8 @@ import { FriendList } from './pages/FriendList';
 import { PostDetail } from './pages/PostDetail';
 import { PostEdit } from './pages/PostEdit';
 import { PostList } from './pages/PostList';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { GatheringList } from './pages/GatheringList';
 import { NotebookList } from './pages/NotebookList';
 import { SharedTrip } from './pages/SharedTrip';
 import { Settings } from './pages/Settings';
@@ -95,6 +97,8 @@ function CurrentScreen() {
       return <MyProfile route={route} />;
     case 'notebooks':
       return <NotebookList />;
+    case 'gatherings':
+      return <GatheringList />;
     case 'notebook':
       return <Notebook key={route.tripId} route={route} />;
     case 'archive':
@@ -174,18 +178,20 @@ const entryRoute = routeFromLocation();
 
 export default function App() {
   return (
-    <AppStateProvider>
-      <NavigationProvider
-        initial={entryRoute ?? { name: 'splash' }}
-        restore={!entryRoute && Boolean(getSessionUser())}
-      >
-        <SessionScope>
-          <div className="app-stage">
-            <CurrentScreen />
-          </div>
-        </SessionScope>
-        <ToastHost />
-      </NavigationProvider>
-    </AppStateProvider>
+    <ErrorBoundary>
+      <AppStateProvider>
+        <NavigationProvider
+          initial={entryRoute ?? { name: 'splash' }}
+          restore={!entryRoute && Boolean(getSessionUser())}
+        >
+          <SessionScope>
+            <div className="app-stage">
+              <CurrentScreen />
+            </div>
+          </SessionScope>
+          <ToastHost />
+        </NavigationProvider>
+      </AppStateProvider>
+    </ErrorBoundary>
   );
 }

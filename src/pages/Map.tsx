@@ -265,7 +265,7 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
     currentPosition().then((pos) => {
       setLocating(false);
       if (!pos) {
-        showToast('현재 위치를 찾지 못했어요. 위치 권한을 확인해 주세요.', 'error');
+        showToast('위치 권한을 확인하고 다시 시도해 주세요.', 'error');
         return;
       }
       setMe(pos);
@@ -355,7 +355,7 @@ export function MapPage({ route }: { route: Extract<Route, { name: 'connections'
     load === 'loading'
       ? '모임을 찾는 중…'
       : load === 'error'
-        ? '모임을 불러오지 못했어요. 지도를 조금 움직여 다시 시도해 주세요.'
+        ? '지도를 조금 움직여 다시 시도해 주세요.'
         : load === 'too-wide'
           ? '지도를 조금 더 확대하면 모임이 보여요.'
           : null;

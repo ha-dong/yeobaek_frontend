@@ -1,5 +1,6 @@
 // //추가 (새 파일) 모임장이 정한 모이는 위치 보기 — 모임 상세의 "지도로 확인해보아요" 를 누르면 열림
 //  참여자는 보기만 해요: 지도를 움직이고 확대해서 주변(무슨 역 · 몇 번 출구 근처인지)을 볼 수 있지만, 위치를 바꾸거나 저장하는 버튼은 없어요
+import { RETRY_MESSAGE } from '../api/error';
 import { useEffect, useMemo, useState } from 'react';
 import { fetchPlaces } from '../api/places';
 import { MapView, type MapMarker, type Place } from '../map'; // 지도 모듈은 index.ts 에서만 import (가이드 규칙)
@@ -44,7 +45,7 @@ export function GatheringPlaceViewer({ placeId, title, onClose }: Props) {
         </h2>
         <div className="place-view-info">{/* 어디인지 글자로도 확인 */}
           <strong>{title}</strong>
-          <span>{place ? place.address : failed ? '지도 위치를 불러오지 못했어요.' : '위치를 불러오는 중…'}</span>
+          <span>{place ? place.address : failed ? RETRY_MESSAGE : '위치를 불러오는 중…'}</span>
         </div>
       </div>
 

@@ -5,7 +5,7 @@
 import { useEffect } from 'react';
 import ajax from '../utils/ajax';
 import type { ISODate } from '../lib/dates';
-import { errorReason } from './error';
+import { errorReason, RETRY_MESSAGE } from './error';
 import type { TripDTO } from './trips';
 
 /** 백엔드 SharedTripDTO 와 같은 모양 */
@@ -28,7 +28,7 @@ async function call<T>(request: () => Promise<{ data: any }>, pick: (data: any) 
     const { data } = await request();
     return { ok: true, value: pick(data) };
   } catch (error) {
-    return { ok: false, message: errorReason(error).message ?? '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.' };
+    return { ok: false, message: errorReason(error).message ?? RETRY_MESSAGE };
   }
 }
 

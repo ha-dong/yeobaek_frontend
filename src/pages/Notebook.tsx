@@ -1,3 +1,4 @@
+import { logError, RETRY_MESSAGE } from '../api/error';
 import { ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
   deleteNotePhoto,
@@ -57,12 +58,13 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
 
   const reload = useCallback(async () => {
     if (!Number.isFinite(serverId)) {
-      setLoad({ state: 'error', message: '수첩을 찾지 못했어요.' });
+      logError('수첩', `여행 번호가 올바르지 않음: ${route.tripId}`);
+      setLoad({ state: 'error', message: RETRY_MESSAGE });
       return;
     }
     const r = await fetchTripNotebook(serverId);
     if (!r.ok) {
-      setLoad({ state: 'error', message: r.message ?? '수첩을 불러오지 못했어요.' });
+      setLoad({ state: 'error', message: r.message ?? RETRY_MESSAGE });
       return;
     }
     setLoad({ state: 'ready', trip: fromTripDTO(r.trip), notes: r.notes });
@@ -134,7 +136,7 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
     const r = await updateNoteSentence(note.id, sentence);
     setSavingSentence(false);
     if (!r.ok) {
-      showToast(r.message ?? '한 문장을 저장하지 못했어요.', 'error');
+      showToast(r.message ?? RETRY_MESSAGE, 'error');
       return;
     }
     setNote(note.id, (n) => ({ ...n, noteSentence: r.note.noteSentence }));
@@ -150,7 +152,7 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
     const r = await saveNoteVisits(note.id, next);
     if (!r.ok) {
       setNote(note.id, (n) => ({ ...n, visitedScheduleIds: before }));
-      showToast(r.message ?? '방문 기록을 저장하지 못했어요.', 'error');
+      showToast(r.message ?? RETRY_MESSAGE, 'error');
     }
   };
 
@@ -167,11 +169,12 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
       try {
         const r = await uploadNotePhoto(noteId, await shrinkPhoto(file));
         if (!r.ok) {
-          showToast(r.message ?? '사진을 올리지 못했어요.', 'error');
+          showToast(r.message ?? RETRY_MESSAGE, 'error');
           break;
         }
         setNote(noteId, (n) => ({ ...n, photoIds: [...n.photoIds, r.photoId] }));
-      } catch {
+      } catch (error) {
+        logError('사진 읽기', error);
         showToast('사진을 읽지 못했어요. 다른 사진을 골라 주세요.', 'error');
       }
       setUploading((u) => Math.max(0, u - 1));
@@ -183,7 +186,7 @@ export function Notebook({ route }: { route: Extract<Route, { name: 'notebook' }
     setConfirmDelete(null);
     const r = await deleteNotePhoto(fileId);
     if (!r.ok) {
-      showToast(r.message ?? '사진을 지우지 못했어요.', 'error');
+      showToast(r.message ?? RETRY_MESSAGE, 'error');
       return;
     }
     setViewing(null);

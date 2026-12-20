@@ -31,6 +31,7 @@ import type { Place } from '../map';
  *  profile     Mobile 20 Profile · 나의 수첩
  *  notebook    Mobile 21 Notebook Day
  *  notebooks   수첩 모아보기 (NotebookList, 프로필의 수첩 더보기)
+ *  gatherings  모임 모아보기 (GatheringList, 프로필의 모임 더보기)
  *  archive     Mobile 22 Archived Conversation
  *  profileEdit Mobile 21 profile 수정 (같은 번호의 두 번째 프레임)
  *  settings    Mobile 22 profile 수정2 · 세부 설정 (같은 번호의 두 번째 프레임)
@@ -66,6 +67,7 @@ export type Route =
   /** section: 'notebook' 이면 수첩 자리로 바로 내려간다 (일정의 지난 여행 더보기) */
   | { name: 'profile'; section?: 'notebook' }
   | { name: 'notebooks' }
+  | { name: 'gatherings' }
   | { name: 'notebook'; tripId: string; day?: string }
   | { name: 'archive'; gatheringId: string }
   | { name: 'profileEdit' }
@@ -104,7 +106,7 @@ const NavContext = createContext<NavApi | null>(null);
 const STACK_KEY = 'yeobaek.navStack';
 const RESTORABLE: Route['name'][] = [
   'home', 'newTrip', 'itinerary', 'schedules', 'dayPlan', 'sharedTrip', 'nearby', 'suggestions', 'review',
-  'connections', 'gathering', 'gatheringNew', 'chat', 'profile', 'notebook', 'notebooks', 'archive', 'profileEdit', 'settings', 'member', 'friends',
+  'connections', 'gathering', 'gatheringNew', 'chat', 'profile', 'notebook', 'notebooks', 'gatherings', 'archive', 'profileEdit', 'settings', 'member', 'friends',
   'posts', 'post', 'postEdit',
 ];
 /** 로그인 후 첫 화면이 될 수 있는 화면 (하단 탭의 루트) */
