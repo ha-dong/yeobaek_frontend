@@ -1,11 +1,11 @@
 // //추가 (새 파일) 모임 장소 고르기 — 화면 가득 지도 (모임 만들기의 "지도" 줄을 누르면 열림)
 //  순서: 지도를 움직여 가운데 핀을 맞춤 → "선택 완료" → "장소명" 입력 (예: 난바역 3번 출구) → "모임 장소 등록" → 모임 만들기의 "모이는 위치" 에 들어감
 import { logError, RETRY_MESSAGE } from '../api/error';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { BottomSheet } from '../components/TripParts'; // 장소명 입력 시트 (아래에서 올라오는 창, 다른 화면과 같은 모양)
 import { locate, search } from '../components/icons'; // 현위치 아이콘 · //추가 search = 제목 오른쪽 돋보기
 import { useAppState } from '../lib/appState'; // showToast (위치 권한 거절 안내)
-import { MapView, PlaceSearchBox, type LatLng, type MapHandle, type Place, type PlaceSearcher } from '../map'; // 지도 모듈은 index.ts 에서만 import (가이드 규칙)
+import { isInKorea, lastPosition, MapView, PlaceSearchBox, startAtMe, type LatLng, type MapHandle, type Place, type PlaceSearcher } from '../map'; // 지도 모듈은 index.ts 에서만 import (가이드 규칙)
 
 interface Props {
   provider: 'kakao' | 'google'; // 어느 회사 지도인지 → GatheringCreate 의 mapProvider (국내 카카오 · 해외 구글)
@@ -28,6 +28,13 @@ export function GatheringPlacePicker({ provider, searcher, initial, onDone, onCl
   const [name, setName] = useState(''); // 장소명 입력 칸 → "모이는 위치" 에 들어갈 글자
   const [query, setQuery] = useState(''); // 검색칸 글자
   const [searchOpen, setSearchOpen] = useState(false); // //추가 돋보기를 눌러 검색칸을 펼쳤는지 (평소엔 접어서 지도를 크게)
+
+  const [start] = useState<LatLng | undefined>(() => { // 처음 중심: 전에 고른 곳 → 조금 전에 받은 내 위치 (인연 지도에서 왔을 때) → 지도 기본 위치
+    if (initial) return initial;
+    const me = lastPosition();
+    return me && (provider === 'google' || isInKorea(me)) ? me : undefined; // 카카오 지도는 한국만 그릴 수 있음
+  });
+  useEffect(() => () => void (map.current = null), []); // 닫은 뒤 늦게 온 위치로 지도를 건드리지 않게
 
   const moveTo = (at: LatLng, zoom?: number) => map.current?.setCenter(at, zoom); // 지도를 옮기면 가운데 핀이 그 자리를 가리킴
 
@@ -128,8 +135,8 @@ export function GatheringPlacePicker({ provider, searcher, initial, onDone, onCl
 
       <MapView
         provider={provider}
-        center={initial ?? undefined} // 전에 고른 곳에서 시작 (없으면 기본: 카카오 서울 · 구글 도쿄)
-        zoom={initial ? 17 : undefined}
+        center={start} // 전에 고른 곳 · 내 위치에서 시작 (둘 다 없으면 기본: 카카오 서울 · 구글 도쿄)
+        zoom={initial ? 17 : 15}
         onMapClick={(at) => { // 지도를 콕 누르면 → 그 자리로 이동 (전철역 아이콘을 눌러 맞추기 쉽게)
           searched.current = null;
           moveTo(at);
@@ -137,6 +144,7 @@ export function GatheringPlacePicker({ provider, searcher, initial, onDone, onCl
         onReady={(handle) => {
           map.current = handle;
           setReady(true);
+          if (!initial) void startAtMe(handle, 15, () => map.current === handle); // 처음 고를 때는 내 위치로 (위치 권한을 거절하면 그대로)
         }}
         className="place-full-map"
         style={{ flex: 1, height: 'auto' }} // 남은 높이를 지도로 꽉 채움

@@ -22,7 +22,7 @@ import { camera, chevronRight18, mapPin } from '../components/icons';
 import { useAppState } from '../lib/appState';
 import { Route, useNav } from '../lib/navigation';
 import { getSessionUser } from '../lib/session';
-import { DEFAULT_CENTER, MapView, PlacePicker, resolveProvider, type Place } from '../map';
+import { currentPosition, DEFAULT_CENTER, isInKorea, lastPosition, MapView, PlacePicker, resolveProvider, type Place } from '../map';
 
 interface NewPhoto {
   key: number;
@@ -123,10 +123,20 @@ export function PostEdit({ route }: { route: Extract<Route, { name: 'postEdit' }
     [place?.lat, place?.lng], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  const regionTouched = useRef(false); // 지도 시트에서 국내 · 해외를 직접 골랐는지
   const openPicker = () => {
+    regionTouched.current = false;
     setPickRegion(region);
     setPicking(true);
+    if (place) return;
+    // 회원이 해외에 있으면 해외 지도로 연다 (카카오 지도는 한국만 그릴 수 있다)
+    void currentPosition().then((me) => {
+      if (me && !isInKorea(me) && !regionTouched.current) setPickRegion('google');
+    });
   };
+  /** 지도 시작 위치: 지금 보는 지역(국내 · 해외)에 회원이 있으면 그 위치, 아니면 기본 위치 */
+  const here = lastPosition();
+  const inRegion = !here || isInKorea(here) === (pickRegion === 'kakao');
 
   const choosePlace = (p: Place) => {
     const byMap = p.id == null && !p.providerPlaceId; // 지도를 눌러 고르면 주소만 있고 이름이 없다
@@ -392,7 +402,10 @@ export function PostEdit({ route }: { route: Extract<Route, { name: 'postEdit' }
         <BottomSheet title="장소 고르기" size="tall" onClose={() => setPicking(false)}>
           <div className="chip-row" role="group" aria-label="장소 검색 지역">
             {(['kakao', 'google'] as const).map((p) => (
-              <button key={p} type="button" className={`chip ${p === pickRegion ? 'chip-solid' : ''}`} aria-pressed={p === pickRegion} onClick={() => setPickRegion(p)}>
+              <button key={p} type="button" className={`chip ${p === pickRegion ? 'chip-solid' : ''}`} aria-pressed={p === pickRegion} onClick={() => {
+                regionTouched.current = true;
+                setPickRegion(p);
+              }}>
                 {p === 'kakao' ? '국내' : '해외'}
               </button>
             ))}
@@ -400,7 +413,8 @@ export function PostEdit({ route }: { route: Extract<Route, { name: 'postEdit' }
           <PlacePicker
             key={pickRegion}
             provider={pickRegion}
-            center={DEFAULT_CENTER[pickRegion]}
+            center={here && inRegion ? here : DEFAULT_CENTER[pickRegion]}
+            fromMe={inRegion}
             initial={pickRegion === region ? place : undefined}
             searchNearby={false}
             onCancel={() => setPicking(false)}
