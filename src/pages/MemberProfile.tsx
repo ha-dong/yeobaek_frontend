@@ -1,3 +1,4 @@
+import { orderTastes, tasteLabel } from '../lib/tastes'; // 취향 통일
 import { RETRY_MESSAGE } from '../api/error';
 import { useCallback, useEffect, useState } from 'react';
 import { fetchProfile } from '../api/profile';
@@ -118,8 +119,8 @@ export function MemberProfile({ route }: { route: Extract<Route, { name: 'member
           phone: p.phone,
           phoneVisibility: toVisibility(p.phoneVisibility),
           bio: p.bio ?? '',
-          tastes: p.preferences ?? [],
-          tasteNote: p.vibes?.length ? p.vibes.join(' / ') : '아직 여행 키워드를 고르지 않았어요.',
+          tastes: orderTastes(p.preferences ?? []).map(tasteLabel), // 취향 통일: 13개 순서 · 보이는 이름
+          tasteNote: p.vibes?.length ? orderTastes(p.vibes).map(tasteLabel).join(' / ') : '아직 여행 키워드를 고르지 않았어요.',
           samplePosts: [],
           demo: false,
           fromFigma: false,

@@ -5,9 +5,10 @@ import { ChangeEvent, CSSProperties, DragEvent, useEffect, useMemo, useRef, useS
 import { createTogether, fetchTogether, SERVER_PREFIX, toGathering, uploadTogetherPhotos } from '../api/together'; // //수정 uploadTogetherPhotos 추가 → 만든 뒤 사진 올리기
 import { ScreenShell } from '../components/ScreenShell';
 import { BellButton, BottomNav, ConfirmDialog } from '../components/TripParts';
-import { camera, chevronRight18, mapPin } from '../components/icons'; // //수정 chevronRight18 = "모이는 위치" 오른쪽 › 화살표 · mapPin = 아직 안 골랐을 때 핀 그림
+import { MeetCalendar } from '../components/MeetCalendar'; // 모임 날짜 달력: 날짜 목록(select) 대신 달력
+import { calendar, camera, chevronRight18, mapPin } from '../components/icons'; // //수정 chevronRight18 = "모이는 위치" 오른쪽 › 화살표 · mapPin = 아직 안 골랐을 때 핀 그림
 import { useAppState } from '../lib/appState';
-import { addDays, formatMDW, todayISO } from '../lib/dates';
+import { formatMDW } from '../lib/dates'; // 모임 날짜 달력: addDays · todayISO 는 달력이 대신 씀
 import { useNav } from '../lib/navigation';
 // [지도] //수정 구글 키를 받아서 주석 해제 : 지도 모듈은 src/map/index.ts 에서만 import (가이드 규칙)
 //  //수정 지도는 화면 가득 여는 GatheringPlacePicker(같은 pages 폴더)가 그려요 → 여기서는 회사 · 검색기만 고름
@@ -19,9 +20,9 @@ import { GatheringPlacePicker } from './GatheringPlacePicker'; // //추가 "지�
 import { getSessionUser } from '../lib/session';
 import { mapProviderOf, tripDates, useTrips } from '../lib/tripStore';
 import { GatheringKind, useWorld } from '../lib/worldStore';
-import { MAX_TASTES, TASTES, tasteLabel } from '../lib/tastes'; // //수정 취향 목록 · 최대 개수를 공용 파일로 옮김 (인연 화면 취향 검색과 같이 씀) // //수정 tasteLabel 추가 → 디저트를 "후식" 으로 보여 줌
+import { isActivity, isMood } from '../lib/tastes'; // 취향 칸 통일
+import { TastePicker } from '../components/TastePicker'; // 취향 칸 통일: 프로필과 같은 칸
 
-const TASTES_FOLDED = 6; // //추가 취향 칸을 접어 둘 때 보이는 개수 (한 줄 3칸 × 2줄)
 const MAX_PHOTOS = 1; // //수정 10장 → 1장 (대표사진 하나만)
 const MIN_PEOPLE = 2; // //추가 최대 인원 슬라이더 시작값 (모임장인 나 + 참여자 1명)
 const MAX_PEOPLE = 6; // //추가 최대 인원 슬라이더 끝값 (나를 포함해 6명까지)
@@ -103,14 +104,13 @@ export function GatheringCreate() {
   const [form, setForm] = useState<Form>(readDraft);
   const [submitted, setSubmitted] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [calendarOpen, setCalendarOpen] = useState(false); // 모임 날짜 달력: 달력이 펼쳐졌는지
   const [placeOpen, setPlaceOpen] = useState(false); // //추가 "지도" 줄을 눌러 화면 가득 지도가 열렸는지
   // //추가 서버에 요청을 보내는 중인지 (true 인 동안 버튼을 잠가요)
   //  비유: 엘리베이터 버튼을 연타해도 한 번만 부르는 것처럼, 두 번 눌러 모임이 2개 생기는 걸 막아요
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const [tasteFull, setTasteFull] = useState(false); // //추가 5개를 고른 뒤 또 누르면 true → "5개 넘으면 더 이상 고를 수 없어요." 안내
   const [dragOver, setDragOver] = useState(false); // //추가 [끌어다 놓기] 사진을 끌고 사진 줄 위에 올라와 있는지 → 점선 강조
-  const [tastesOpen, setTastesOpen] = useState(() => (form.tastes ?? []).some((t) => TASTES.indexOf(t as (typeof TASTES)[number]) >= TASTES_FOLDED)); // //추가 취향 "더 보기" 펼침 여부 · 임시 글에 접힌 쪽(7번째~) 취향이 골라져 있으면 처음부터 펼쳐 둠
 
   // 화면을 나갔다 와도 입력값이 남도록 임시 저장
   useEffect(() => {
@@ -120,31 +120,13 @@ export function GatheringCreate() {
   const trip = trips[0];
   // [지도] //수정 주석 해제 : 국내 → 카카오, 해외 → 구글 (카카오 키가 아직 없어서 지금은 둘 다 구글)
   const mapProvider = trip ? mapProviderOf(trip) : 'kakao';
-  const [pickProvider, setPickProvider] = useState<MapProviderId>(mapProvider); // 장소 고르기 지도의 회사 (내가 해외에 있으면 구글)
-  const openPlace = () => {
-    setPickProvider(form.picked?.provider ?? mapProvider);
-    setPlaceOpen(true);
-    if (form.picked) return;
-    void currentPosition().then((me) => {
-      if (me && !isInKorea(me)) setPickProvider('google'); // 카카오 지도는 한국만 그릴 수 있어서 내 위치를 보여 주려면 구글
-    });
-  };
-  const dateOptions = trip && tripDates(trip).length ? tripDates(trip) : Array.from({ length: 7 }, (_, i) => addDays(todayISO(), i));
+  // 모임 날짜 달력: 오늘부터 아무 날이나 고를 수 있고, 내 여행 날짜는 달력에 옅게 표시만 함
+  const tripDays = trip ? tripDates(trip) : [];
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
   const tastes = form.tastes ?? []; // //추가 예전에 저장된 임시 글(취향 칸 없음)도 안전하게
   // //추가 취향 고르기 · 풀기. 5개를 고른 상태에서 새 취향을 누르면 고르지 않고 안내만 보여 줌
-  const toggleTaste = (t: string) => {
-    if (tastes.includes(t)) {
-      set({ tastes: tastes.filter((x) => x !== t) });
-      setTasteFull(false);
-      return;
-    }
-    if (tastes.length >= MAX_TASTES) {
-      setTasteFull(true);
-      return;
-    }
-    set({ tastes: [...tastes, t] });
-  };
+  const toggleTaste = (t: string) => // 취향 칸 통일: 개수 제한(3 · 2)과 경고는 TastePicker 가 맡음
+    set({ tastes: tastes.includes(t) ? tastes.filter((x) => x !== t) : [...tastes, t] });
 
   const max = Number(form.maxPeople);
   const people = max >= MIN_PEOPLE && max <= MAX_PEOPLE ? max : MIN_PEOPLE; // //수정 슬라이더 값: 아직 안 밀었으면(빈칸) 2명부터 시작 (전에는 0 = 안 정함)
@@ -386,30 +368,16 @@ export function GatheringCreate() {
       </div>
       {show('kind') && <p className="inline-error">{show('kind')}</p>}
 
-      {/* //추가 모임의 여행 취향: 최대 5개. 고른 개수를 제목의 ( n / 5 ) 로 보여 줌 (최대 인원 설정과 같은 모양) */}
+      {/* 취향 칸 통일: 프로필 "여행 취향 수정" 과 같은 칸 (여행 취향 3개 · 여행 키워드 2개, 넘으면 1초 경고) */}
       <div className="form-block">
-        <span className="form-title" id="taste-title">
-          모임의 여행 취향 (<b className="people-now">{tastes.length}</b> / {MAX_TASTES})
-        </span>
-        <div className="purpose-chips taste-chips" id="taste-chips" role="group" aria-labelledby="taste-title">
-          {(tastesOpen ? TASTES : TASTES.slice(0, TASTES_FOLDED)).map((t) => { // //수정 접혀 있으면 앞 6칸(3칸 × 2줄)만, 펼치면 14칸 모두 (나머지는 밑으로 이어서 나옴)
-            const on = tastes.includes(t);
-            return (
-              <button key={t} type="button" aria-pressed={on} className={`purpose-chip ${on ? 'is-on' : ''}`} onClick={() => toggleTaste(t)}>
-                {tasteLabel(t)}{/* //수정 t → tasteLabel(t) : 디저트는 "후식" 으로 보임 (보내는 값은 t 그대로) */}
-              </button>
-            );
-          })}
-        </div>
-        <button type="button" className="taste-more" aria-expanded={tastesOpen} aria-controls="taste-chips" onClick={() => setTastesOpen((o) => !o)}>{/* //추가 더 보기 ↔ 접기 */}
-          {tastesOpen ? '접기' : '더 보기'}
-          <span className={`taste-more-arrow ${tastesOpen ? 'is-open' : ''}`} aria-hidden="true"></span>{/* //추가 펼치면 화살표가 위로 뒤집힘 */}
-        </button>
-        {tasteFull ? (
-          <span className="inline-error" role="status">5개 넘으면 더 이상 고를 수 없어요.</span>
-        ) : (
-          <span className="form-help">고른 취향은 모임 상세 화면에서 참여자가 볼 수 있어요.</span>
-        )}
+        <span className="form-title">모임의 여행 취향</span>
+        <TastePicker
+          tastes={tastes.filter(isActivity)}
+          keywords={tastes.filter(isMood)}
+          onToggleTaste={toggleTaste}
+          onToggleKeyword={toggleTaste}
+        />
+        <span className="form-help">고른 취향은 모임 상세 화면에서 참여자가 볼 수 있어요.</span>
       </div>
 
       {/* //수정 최대 인원: 숫자 입력칸 → 슬라이더. 옆으로 밀면 제목의 ( n / 6 ) 숫자가 바로 바뀜 */}
@@ -481,18 +449,27 @@ export function GatheringCreate() {
       <fieldset className="form-block">
         <legend className="form-title">모이는 시간</legend>
         <div className="time-fields soft-input">{/* //수정 높이 절반 (CSS .gather-form .time-fields) */}
-          <select aria-label="모이는 날짜" value={form.date} onChange={(e) => set({ date: e.target.value })}>
-            <option value="">날짜 선택</option>
-            {dateOptions.map((d) => (
-              <option key={d} value={d}>
-                {formatMDW(d)}
-              </option>
-            ))}
-          </select>
+          {/* 모임 날짜 달력: 누르면 아래에 달력이 열리고, 날짜를 누르면 닫힘 */}
+          <button type="button" className={`meet-date ${form.date ? '' : 'is-empty'}`} aria-expanded={calendarOpen} aria-controls="meet-calendar" onClick={() => setCalendarOpen((o) => !o)}>
+            <img src={calendar} alt="" width={18} height={18} />
+            {form.date ? formatMDW(form.date) : '날짜 선택'}
+          </button>
           <input aria-label="시작 시간" inputMode="numeric" placeholder="09:00" value={form.start} onChange={(e) => set({ start: formatTime(e.target.value) })} />
           <span aria-hidden="true">–</span>
           <input aria-label="종료 시간" inputMode="numeric" placeholder="10:00" value={form.end} onChange={(e) => set({ end: formatTime(e.target.value) })} />
         </div>
+        {calendarOpen && ( // 모임 날짜 달력
+          <div id="meet-calendar">
+            <MeetCalendar
+              value={form.date}
+              tripDays={tripDays}
+              onPick={(iso) => {
+                set({ date: iso });
+                setCalendarOpen(false); // 고르면 바로 닫기
+              }}
+            />
+          </div>
+        )}
         {show('time') && <span className="inline-error">{show('time')}</span>}
       </fieldset>
 
