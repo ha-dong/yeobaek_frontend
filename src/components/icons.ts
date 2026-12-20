@@ -70,6 +70,7 @@ export { default as menuLines } from '../assets/icons/menu.svg'; // 줄 세 개 
 export { default as plusWhite } from '../assets/icons/plus.svg';
 export { default as sparkles } from '../assets/icons/sparkles.svg';
 export { default as users } from '../assets/icons/users.svg';
+export { default as usersGroup } from '../assets/icons/usersGroup.svg';
 export { default as calendarDays } from '../assets/icons/calendarDays.svg';
 export { default as clover } from '../assets/icons/clover.svg';
 export { default as house } from '../assets/icons/house.svg';

@@ -1,3 +1,4 @@
+import { RETRY_MESSAGE } from '../api/error';
 import { useCallback, useEffect, useState } from 'react';
 import { fetchNotebooks, NotebookDTO, saveTripNotebook } from '../api/notes';
 import { fromTripDTO } from '../api/trips';
@@ -26,7 +27,7 @@ function useNotebooks() {
   const load = useCallback(async () => {
     const r = await fetchNotebooks();
     if (!r.ok) {
-      setBooks({ state: 'error', message: r.message ?? '수첩을 불러오지 못했어요.' });
+      setBooks({ state: 'error', message: r.message ?? RETRY_MESSAGE });
       return;
     }
     markFinished(r.notebooks.map((n) => n.trip.id).filter((id): id is number => id != null));
@@ -77,7 +78,7 @@ export function NotebookShelf({ limit, onMore }: { limit?: number; onMore?: () =
     const r = await saveTripNotebook(serverId);
     setSaving(null);
     if (!r.ok) {
-      showToast(r.message ?? '수첩에 저장하지 못했어요.', 'error');
+      showToast(r.message ?? RETRY_MESSAGE, 'error');
       return;
     }
     showToast('수첩에 저장했어요. 그날의 기억을 남겨 보세요.');

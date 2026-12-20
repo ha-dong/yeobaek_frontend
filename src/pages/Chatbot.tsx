@@ -1,3 +1,4 @@
+import { RETRY_MESSAGE } from '../api/error';
 import { SafeForm } from '../components/SafeForm';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { TypedText } from '../components/TypedText';
@@ -180,7 +181,7 @@ export function Chatbot({ onClose }: { onClose: () => void }) {
       const r = await fetchTogether(Number(route.id.slice(SERVER_PREFIX.length)));
       if (!alive.current) return;
       if (!r.ok) {
-        showToast('모임을 불러오지 못했어요. 이미 사라진 모임일 수 있어요.');
+        showToast(RETRY_MESSAGE);
         return;
       }
       world.putServerGathering(toGathering(r.together, myId, r.members), r.members.some((m) => m.memberId === myId));

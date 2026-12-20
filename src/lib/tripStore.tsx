@@ -14,7 +14,7 @@ import { dateRange, ISODate } from './dates';
 import { loadDestinations, type Destination, type Region } from './destinations';
 import type { MapProviderId, Place } from '../map';
 import * as api from '../api/trips';
-import { errorReason } from '../api/error';
+import { errorReason, logError, RETRY_MESSAGE } from '../api/error';
 
 export interface Companion {
   id: string;
@@ -263,7 +263,7 @@ export function TripProvider({ owner, children }: { owner: string | null; childr
           draft: s.draft ?? resume ?? null,
         }));
       } catch (error) {
-        if (alive) setSyncState({ status: 'error', message: errorReason(error).message ?? '여행 목록을 불러오지 못했어요.' });
+        if (alive) setSyncState({ status: 'error', message: errorReason(error).message ?? RETRY_MESSAGE });
       } finally {
         if (alive) setLoading(false);
       }
@@ -365,7 +365,7 @@ export function TripProvider({ owner, children }: { owner: string | null; childr
       } catch (error) {
         keep();
         failed.current.add(id);
-        setSyncState({ status: 'error', message: errorReason(error).message ?? '자동 저장에 실패했어요.' });
+        setSyncState({ status: 'error', message: errorReason(error).message ?? RETRY_MESSAGE });
       }
     },
     [current, patch],
@@ -473,13 +473,14 @@ export function TripProvider({ owner, children }: { owner: string | null; childr
     const d = stateRef.current.draft;
     if (!d) return { ok: false, message: '작성 중인 여행이 없어요.' };
     if (!d.destination?.serverId) {
-      return { ok: false, message: '여행지 목록을 서버에서 불러오지 못했어요. 잠시 후 다시 시도해 주세요.' };
+      logError('여행 만들기', '여행지에 서버 번호가 없음 (여행지 목록을 못 불러옴)');
+      return { ok: false, message: RETRY_MESSAGE };
     }
     if (d.serverId) {
       await flush(d.id);
       if (failed.current.has(d.id)) {
         const st = syncStateRef.current;
-        return { ok: false, message: st.status === 'error' ? st.message : '저장하지 못했어요. 다시 시도해 주세요.' };
+        return { ok: false, message: st.status === 'error' ? st.message : RETRY_MESSAGE };
       }
       return { ok: true };
     }
@@ -495,7 +496,7 @@ export function TripProvider({ owner, children }: { owner: string | null; childr
       setSyncState({ status: 'saved' });
       return { ok: true };
     } catch (error) {
-      const message = errorReason(error).message ?? '여행을 만들지 못했어요.';
+      const message = errorReason(error).message ?? RETRY_MESSAGE;
       setSyncState({ status: 'error', message });
       return { ok: false, message };
     }
@@ -527,7 +528,7 @@ export function TripProvider({ owner, children }: { owner: string | null; childr
         queue.current = queue.current
           .then(() => api.deleteTrip(serverId))
           .catch((error) => {
-            setSyncState({ status: 'error', message: errorReason(error).message ?? '여행을 삭제하지 못했어요.' });
+            setSyncState({ status: 'error', message: errorReason(error).message ?? RETRY_MESSAGE });
           });
       }
       setState((s) => ({ trips: s.trips.filter((x) => x.id !== id), draft: s.draft?.id === id ? null : s.draft }));

@@ -1,5 +1,6 @@
 // //추가 (새 파일) 모임 장소 고르기 — 화면 가득 지도 (모임 만들기의 "지도" 줄을 누르면 열림)
 //  순서: 지도를 움직여 가운데 핀을 맞춤 → "선택 완료" → "장소명" 입력 (예: 난바역 3번 출구) → "모임 장소 등록" → 모임 만들기의 "모이는 위치" 에 들어감
+import { logError, RETRY_MESSAGE } from '../api/error';
 import { useRef, useState } from 'react';
 import { BottomSheet } from '../components/TripParts'; // 장소명 입력 시트 (아래에서 올라오는 창, 다른 화면과 같은 모양)
 import { locate, search } from '../components/icons'; // 현위치 아이콘 · //추가 search = 제목 오른쪽 돋보기
@@ -45,7 +46,8 @@ export function GatheringPlacePicker({ provider, searcher, initial, onDone, onCl
       },
       (err) => {
         setLocating(false);
-        showToast(err.code === err.PERMISSION_DENIED ? '위치 권한을 허용해야 현재 위치를 쓸 수 있어요.' : '현재 위치를 찾지 못했어요. 지도를 움직여 골라 주세요.', 'error');
+        logError('현재 위치', err);
+        showToast(err.code === err.PERMISSION_DENIED ? '위치 권한을 허용해야 현재 위치를 쓸 수 있어요.' : RETRY_MESSAGE, 'error');
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }, // 정확하게 · 10초까지 · 1분 안의 위치는 다시 씀
     );

@@ -1,3 +1,4 @@
+import { RETRY_MESSAGE } from '../api/error';
 import { useEffect, useState } from 'react';
 import { ScreenShell } from '../components/ScreenShell';
 import { GuidanceCard, TestModeNotice } from '../components/AuthParts';
@@ -30,7 +31,7 @@ export function CheckInbox({ route }: { route: Extract<Route, { name: 'checkInbo
     if (sent) return;
     void sendCode('signup', method, contact).then((r) => {
       if (r.ok) setSent(r.sent);
-      else showToast(r.message ?? '인증코드를 보내지 못했어요.', 'info');
+      else showToast(r.message ?? RETRY_MESSAGE, 'info');
     });
   }, [sent, method, contact, showToast]);
 
@@ -39,7 +40,7 @@ export function CheckInbox({ route }: { route: Extract<Route, { name: 'checkInbo
     const r = await sendCode('signup', method, contact);
     setResending(false);
     if (!r.ok) {
-      showToast(r.message ?? '인증코드를 보내지 못했어요.', 'info');
+      showToast(r.message ?? RETRY_MESSAGE, 'info');
       return;
     }
     setSent(r.sent);

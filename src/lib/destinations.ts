@@ -7,7 +7,7 @@
  */
 import { useEffect, useState } from 'react';
 import ajax from '../utils/ajax';
-import { errorReason } from '../api/error';
+import { errorReason, RETRY_MESSAGE } from '../api/error';
 import type { LatLng } from '../map';
 import tokyoPhoto from '../assets/destination-tokyo.jpg';
 import jejuPhoto from '../assets/destination-jeju.jpg';
@@ -126,7 +126,7 @@ export function loadDestinations(force = false): Promise<Destination[]> {
       return cache;
     })
     .catch((error: unknown) => {
-      lastError = errorReason(error).message ?? '여행지 목록을 불러오지 못했어요.';
+      lastError = errorReason(error).message ?? RETRY_MESSAGE;
       return fallbackList();
     })
     .finally(() => {

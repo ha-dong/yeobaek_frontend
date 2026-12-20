@@ -35,7 +35,8 @@ export async function fetchPlaces(ids: number[]): Promise<SavedPlace[]> {
   try {
     const { data } = await ajax.get('/places', { params: { ids: ids.join(',') } });
     return (data as PlaceDTO[]).map(toSaved).filter((p): p is SavedPlace => p !== null);
-  } catch {
+  } catch (error) {
+    errorReason(error); // console 에 남기기
     return [];
   }
 }

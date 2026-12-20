@@ -1,3 +1,4 @@
+import { logError, RETRY_MESSAGE } from '../api/error';
 import { ChangeEvent, CSSProperties, DragEvent, useEffect, useMemo, useRef, useState } from 'react'; // //수정 DragEvent 추가 (사진 끌어다 놓기) // //수정 useMemo 추가 (모이는 위치 미니 지도의 핀) · CSSProperties 추가 (슬라이더 채움 길이)
 // //추가 모임 만들기 요청(createTogether), 만든 모임 다시 받기(fetchTogether),
 //        화면 id 이름표('srv-'), 서버 모양 → 화면 모양 번역기(toGathering)
@@ -168,7 +169,8 @@ export function GatheringCreate() {
     try {
       const urls = await Promise.all(files.slice(0, MAX_PHOTOS).map(shrink));
       setForm((f) => ({ ...f, photos: urls })); // //수정 더하기 → 바꾸기 (1장이라 새 사진이 기존 사진을 대신함)
-    } catch {
+    } catch (error) {
+      logError('사진 읽기', error);
       showToast('사진을 불러오지 못했어요. 다른 사진으로 시도해 주세요.', 'error');
     }
   };
@@ -235,14 +237,14 @@ export function GatheringCreate() {
     if (!r.ok) {
       // 실패: 서버가 보낸 안내 문구(예: "최대 인원은 2명부터 6명까지예요.")를 그대로 보여 줘요
       setBusy(false);
-      showToast(r.message ?? '모임을 만들지 못했어요. 잠시 후 다시 시도해 주세요.', 'error');
+      showToast(r.message ?? RETRY_MESSAGE, 'error');
       return;
     }
 
     if (form.photos.length) { // //추가 ②-1 고른 사진이 있으면 (모임 번호가 있어야 "몇 번 모임 사진" 인지 알 수 있어서 만든 뒤에 올림)
       const blobs = await Promise.all(form.photos.map((p) => fetch(p).then((res) => res.blob()))); // //추가 미리보기용 data URL → 파일(Blob) 로 되돌리기 (shrink 로 줄인 사진이라 가벼움)
       const up = await uploadTogetherPhotos(r.togetherId, blobs); // //추가 POST /api/together/{번호}/photos → tbl_file + tbl_file_together 에 저장
-      if (!up.ok) showToast(up.message ?? '모임은 만들었지만 사진을 올리지 못했어요.', 'error'); // //추가 모임은 이미 생겼으니 사진 실패만 알려 줌
+      if (!up.ok) showToast('모임은 만들었지만 사진은 올리지 못했어요.', 'error'); // //추가 모임은 이미 생겼으니 사진 실패만 알려 줌
     }
 
     // //추가 ② 방금 만든 모임을 서버에서 다시 받아 저장소에 넣어요

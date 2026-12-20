@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { errorReason } from '../../api/error';
+import { errorReason, RETRY_MESSAGE } from '../../api/error';
 import ajax from '../../utils/ajax';
 import type { LatLng, RouteMode, RouteResult } from '../core/types';
 
@@ -60,7 +60,7 @@ export function useRoute(stops: LatLng[], mode: RouteMode): RouteState {
       })
       .catch((error) => {
         if (cancelled) return;
-        setState({ status: 'error', result: null, message: errorReason(error).message ?? '동선을 불러오지 못했어요.' });
+        setState({ status: 'error', result: null, message: errorReason(error).message ?? RETRY_MESSAGE });
       });
     return () => {
       cancelled = true;

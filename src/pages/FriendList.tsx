@@ -1,3 +1,4 @@
+import { RETRY_MESSAGE } from '../api/error';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   acceptFriend,
@@ -35,7 +36,7 @@ export function FriendList() {
       setFriends(result.list);
       setError(null);
     } else {
-      setError(result.message ?? '친구 목록을 불러오지 못했어요.');
+      setError(result.message ?? RETRY_MESSAGE);
     }
   }, []);
 
@@ -48,7 +49,7 @@ export function FriendList() {
     setUnfriend(null);
     const result = await removeFriend(f.memberId);
     if (!result.ok) {
-      showToast(result.message ?? '친구를 끊지 못했어요.');
+      showToast(result.message ?? RETRY_MESSAGE);
       return;
     }
     showToast('친구를 끊었어요.');
@@ -144,7 +145,7 @@ function MemberSearch() {
       setError(null);
     } else {
       setResults(null);
-      setError(result.message ?? '회원을 찾지 못했어요. 잠시 후 다시 시도해 주세요.');
+      setError(result.message ?? RETRY_MESSAGE);
     }
   }, []);
 
@@ -170,7 +171,7 @@ function MemberSearch() {
     const result = await action(f.memberId);
     setBusyId(null);
     if (!result.ok) {
-      showToast(result.message ?? '친구 요청을 처리하지 못했어요.');
+      showToast(result.message ?? RETRY_MESSAGE);
       return;
     }
     const nickname = f.alias || '여백 회원';

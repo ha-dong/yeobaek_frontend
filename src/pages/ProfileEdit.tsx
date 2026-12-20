@@ -1,3 +1,4 @@
+import { logError, RETRY_MESSAGE } from '../api/error';
 import { ChangeEvent, useRef, useState } from 'react';
 import { ScreenShell } from '../components/ScreenShell';
 import { BellButton, BottomNav, BottomSheet, ConfirmDialog } from '../components/TripParts';
@@ -68,12 +69,13 @@ export function ProfileEdit() {
       try {
         if (avatar === 'initial') result = await deleteAvatar();
         else result = await uploadAvatar(await toBlob(avatar), 'avatar.jpg');
-      } catch {
-        result = { ok: false, reason: 'error', message: '사진을 준비하지 못했어요.' };
+      } catch (error) {
+        logError('프로필 사진 준비', error);
+        result = { ok: false, reason: 'error', message: RETRY_MESSAGE };
       }
       if (!result.ok) {
         setSaving(false);
-        showToast(result.message ?? '사진을 저장하지 못했어요.', 'error');
+        showToast(result.message ?? RETRY_MESSAGE, 'error');
         return;
       }
     }
@@ -81,7 +83,7 @@ export function ProfileEdit() {
     result = await saveProfileInfo({ alias: nickname.trim(), bio: intro.trim() });
     setSaving(false);
     if (!result.ok) {
-      showToast(result.message ?? '프로필을 저장하지 못했어요.', 'error');
+      showToast(result.message ?? RETRY_MESSAGE, 'error');
       return;
     }
     updateProfile(toLocalProfile(result.profile));
@@ -96,8 +98,9 @@ export function ProfileEdit() {
     try {
       setAvatar(await toAvatar(f));
       setPicker(false);
-    } catch {
-      showToast('사진을 불러오지 못했어요.', 'error');
+    } catch (error) {
+      logError('사진 읽기', error);
+      showToast('사진을 읽지 못했어요. 다른 사진을 골라 주세요.', 'error');
     }
   };
 

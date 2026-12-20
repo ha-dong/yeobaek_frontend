@@ -1,10 +1,11 @@
+import { logError, RETRY_MESSAGE } from '../api/error';
 import type { Route } from './navigation';
 
 /** 백엔드가 보내 주는 ?oauthError=<reason> 별 안내 문구 (OAuthLoginService) */
 const OAUTH_ERRORS: Record<string, string> = {
   no_email: '소셜 계정에서 이메일을 받지 못했어요. 이메일 제공에 동의한 뒤 다시 시도해 주세요.',
   unavailable: '이용할 수 없는 계정이에요. 고객센터에 문의해 주세요.',
-  failed: '소셜 로그인을 완료하지 못했어요. 다시 시도해 주세요.',
+  failed: RETRY_MESSAGE,
 };
 
 /**
@@ -26,7 +27,10 @@ export function routeFromLocation(): Route | null {
       const email = params.get('rememberEmail');
       const oauthError = params.get('oauthError');
       const error = oauthError ? OAUTH_ERRORS[oauthError] ?? OAUTH_ERRORS.failed : undefined;
-      if (oauthError) clearAddress();
+      if (oauthError) {
+        logError('소셜 로그인', oauthError);
+        clearAddress();
+      }
       return email ? { name: 'login', method: 'email', contact: email, error } : { name: 'login', error };
     }
     case '/oauth/callback':

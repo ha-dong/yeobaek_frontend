@@ -17,7 +17,7 @@
  * 장소를 붙일 때는 먼저 api/places 의 savePlace 로 번호(placeId)를 받는다.
  */
 import ajax from '../utils/ajax';
-import { errorReason } from './error';
+import { errorReason, RETRY_MESSAGE } from './error';
 import type { RecommendKind } from './recommend';
 import type { PlaceDTO } from './trips';
 
@@ -87,7 +87,7 @@ export interface PostInput {
 type Fail = { ok: false; reason: string; message: string };
 const fail = (error: unknown): Fail => {
   const e = errorReason(error);
-  return { ok: false, reason: e.reason, message: e.message ?? '요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.' };
+  return { ok: false, reason: e.reason, message: e.message ?? RETRY_MESSAGE };
 };
 
 export const postPhotoUrl = (fileId: number) => `/api/files/${fileId}`;

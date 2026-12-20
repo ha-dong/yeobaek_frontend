@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { GatheringShelf } from '../components/GatheringShelf';
 import { NotebookShelf } from '../components/NotebookShelf';
 import { ScreenShell } from '../components/ScreenShell';
 import { logout } from '../api/auth';
@@ -6,7 +7,7 @@ import { useServerProfile } from '../lib/useServerProfile';
 import { BellButton, BottomNav, ConfirmDialog } from '../components/TripParts';
 import { ProfileInfoLines, toVisibility } from '../components/ProfileInfo';
 import { Avatar } from '../components/WorldParts';
-import { bookOpen, chevronRight20, palette, pencil, settingsGear, shieldCheck, sliders, users } from '../components/icons';
+import { bookOpen, chevronRight20, palette, pencil, settingsGear, shieldCheck, sliders, users, usersGroup } from '../components/icons';
 import { todayISO } from '../lib/dates';
 import { Route, useNav } from '../lib/navigation';
 import { Trip, tripDates } from '../lib/tripStore';
@@ -14,6 +15,8 @@ import { useWorld } from '../lib/worldStore';
 
 /** 프로필에서 미리 보여 줄 수첩 수 (나머지는 수첩 모아보기) */
 const NOTEBOOK_PREVIEW = 2;
+/** 프로필에서 미리 보여 줄 모임 수 (나머지는 모임 모아보기) */
+const GATHERING_PREVIEW = 2;
 
 /** 여행 상태 — 끝난 날짜 기준 */
 export function tripStatus(trip: Trip): string {
@@ -117,6 +120,14 @@ export function MyProfile({ route }: { route: Extract<Route, { name: 'profile' }
         </h2>
       </div>
       <NotebookShelf limit={NOTEBOOK_PREVIEW} onMore={() => push({ name: 'notebooks' })} />
+
+      <div className="section-row notebook-head">
+        <h2 className="guidance-title">
+          <img src={usersGroup} alt="" width={24} height={24} />
+          모임
+        </h2>
+      </div>
+      <GatheringShelf limit={GATHERING_PREVIEW} onMore={() => push({ name: 'gatherings' })} />
 
       <section className="settings-group" aria-labelledby="settings-group-title">
         <h2 id="settings-group-title" className="guidance-title settings-group-title">

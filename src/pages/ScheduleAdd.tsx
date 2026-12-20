@@ -267,7 +267,7 @@ export function ScheduleAdd({ route }: { route: Extract<Route, { name: 'itinerar
             : syncState.status === 'saving'
               ? '자동 저장 중…'
               : syncState.status === 'error'
-                ? '자동 저장 실패'
+                ? '다시 시도해 주세요'
                 : '자동 저장됨'}
         </span>
         {syncState.status === 'error' && (

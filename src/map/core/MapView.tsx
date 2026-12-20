@@ -1,3 +1,4 @@
+import { logError, RETRY_MESSAGE } from '../../api/error';
 import { CSSProperties, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_CENTER, DEFAULT_ZOOM, hasKey } from './config';
 import { getEngine } from './engines';
@@ -31,8 +32,8 @@ type Status = 'loading' | 'ready' | 'error' | 'no-key';
 
 const STATUS_TEXT: Record<Exclude<Status, 'ready'>, string> = {
   loading: '지도를 불러오는 중…',
-  error: '지도를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.',
-  'no-key': '지도 키가 설정되지 않았어요. (.env.local 확인)',
+  error: RETRY_MESSAGE,
+  'no-key': RETRY_MESSAGE,
 };
 
 /**
@@ -69,6 +70,7 @@ export function MapView({
   // 1. 공급자가 정해지면 SDK 로드 → 지도 생성 (공급자가 바뀌면 새로 만든다)
   useEffect(() => {
     if (!hasKey(providerId)) {
+      logError('지도', `${providerId} 지도 키가 설정되지 않음 (.env.local 확인)`);
       setStatus('no-key');
       return undefined;
     }
@@ -90,7 +92,7 @@ export function MapView({
       })
       .catch((e) => {
         if (cancelled) return;
-        console.error(e);
+        logError('지도', e);
         setStatus('error');
       });
     return () => {

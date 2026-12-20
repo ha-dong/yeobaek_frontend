@@ -4,7 +4,7 @@
  *   (AI 가 고른 곳 최대 3곳이 앞, 나머지는 거리 · 시간 점수 순. 결과는 서버에 저장하지 않는다)
  */
 import ajax from '../utils/ajax';
-import { errorReason } from './error';
+import { errorReason, RETRY_MESSAGE } from './error';
 import type { PlaceDTO } from './trips';
 
 export type RecommendKind = 'meal' | 'cafe' | 'sight' | 'culture' | 'shopping' | 'other';
@@ -52,7 +52,7 @@ export async function fetchGapRecommend(scheduleId: number): Promise<RecommendFe
     return { ok: true, data: data as RecommendResult };
   } catch (error) {
     const e = errorReason(error);
-    return { ok: false, reason: e.reason, message: e.message ?? '추천을 불러오지 못했어요.' };
+    return { ok: false, reason: e.reason, message: e.message ?? RETRY_MESSAGE };
   }
 }
 

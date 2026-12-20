@@ -1,3 +1,4 @@
+import { RETRY_MESSAGE } from '../api/error';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchMyProfile, toLocalProfile } from '../api/profile';
 import { useWorld } from './worldStore';
@@ -22,7 +23,7 @@ export function useServerProfile(enabled = true) {
     if (ticket !== latest.current) return; // 더 새 요청이 있으면 무시
     setLoading(false);
     if (result.ok) updateProfile(toLocalProfile(result.profile));
-    else setError(result.message ?? '프로필을 불러오지 못했어요.');
+    else setError(result.message ?? RETRY_MESSAGE);
   }, [updateProfile]);
 
   useEffect(() => {

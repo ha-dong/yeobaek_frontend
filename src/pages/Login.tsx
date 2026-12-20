@@ -1,3 +1,4 @@
+import { RETRY_MESSAGE } from '../api/error';
 import { SafeForm } from '../components/SafeForm';
 import { FormEvent, useState } from 'react';
 import { ScreenShell } from '../components/ScreenShell';
@@ -39,7 +40,7 @@ export function Login({ route }: { route: Extract<Route, { name: 'login' }> }) {
       return;
     }
     if (result.reason !== 'invalid') {
-      setFailure(result.message ?? '로그인하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      setFailure(result.message ?? RETRY_MESSAGE);
       return;
     }
     const next = failCount + 1;

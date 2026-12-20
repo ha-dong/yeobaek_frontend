@@ -1,3 +1,4 @@
+import { RETRY_MESSAGE } from '../api/error';
 import { ReactNode, useCallback, useEffect, useState } from 'react';
 import {
   acceptFriend,
@@ -75,7 +76,7 @@ export function FriendButton({ memberId, nickname }: { memberId: number | null; 
       showToast(done(result.friend.state), 'success');
       notifyFriendsChanged();
     } else {
-      showToast(result.message ?? '친구 요청을 처리하지 못했어요. 잠시 후 다시 시도해 주세요.');
+      showToast(result.message ?? RETRY_MESSAGE);
       void load();
     }
   };
@@ -171,7 +172,7 @@ export function ReceivedRequests({ emptyText }: { emptyText?: string }) {
       setList(result.list);
       setError(null);
     } else {
-      setError(result.message ?? '친구 신청을 불러오지 못했어요.');
+      setError(result.message ?? RETRY_MESSAGE);
     }
   }, []);
 
@@ -185,7 +186,7 @@ export function ReceivedRequests({ emptyText }: { emptyText?: string }) {
     const result = accept ? await acceptFriend(f.memberId) : await removeFriend(f.memberId);
     setBusyId(null);
     if (!result.ok) {
-      showToast(result.message ?? '친구 신청을 처리하지 못했어요.');
+      showToast(result.message ?? RETRY_MESSAGE);
       return;
     }
     showToast(accept ? `${f.alias || '여백 회원'}님과 친구가 되었어요.` : '친구 신청을 거절했어요.', accept ? 'success' : undefined);

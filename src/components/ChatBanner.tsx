@@ -6,6 +6,7 @@
 //   //추가 [종 알림] "대화방 열기" 를 useOpenChat 으로 빼서 종 시트(components/ChatAlertList.tsx)도 같이 씀
 //   //추가 [입장 알림] 내가 모임장인 모임에 누가 들어오면 "채팅방에 OO님이 들어오셨습니다." 배너 + 종 시트 "채팅방" 탭에 한 줄
 //   //수정 [입장 알림] 메시지 배너 모양: 첫 줄 "모임 이름 · 보낸 사람" / 둘째 줄 "보낸 내용"
+import { RETRY_MESSAGE } from '../api/error';
 import { useCallback, useEffect, useRef, useState } from 'react'; // //수정 useCallback 추가 (useOpenChat)
 import { fetchTogether, SERVER_PREFIX, toGathering } from '../api/together'; // 모임 정보가 아직 없을 때 받아 오기 · 'srv-' 번호 규칙
 import { useAppState } from '../lib/appState'; // 실패 안내 토스트
@@ -44,7 +45,7 @@ export function useOpenChat(): (togetherId: number) => Promise<void> {
       if (!world.getGathering(id) || !world.isJoined(id)) { // 아직 모임 정보를 안 받았으면 (예: 새로고침 직후 홈 화면) 서버에서 받아 둠 → 대화방이 "모임 없음" 으로 튕기지 않게
         const r = await fetchTogether(togetherId); // GET /api/together/{번호}
         if (!r.ok) {
-          showToast(r.message ?? '모임 정보를 불러오지 못했어요.', 'error');
+          showToast(r.message ?? RETRY_MESSAGE, 'error');
           return;
         }
         const myId = getSessionUser()?.id ?? null;

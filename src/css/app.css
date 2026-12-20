@@ -8860,3 +8860,18 @@ button.empty-day {
   font-size: 14px;
   text-align: center;
 }
+
+/* 화면을 그리다 오류가 났을 때 (ErrorBoundary) */
+.error-screen {
+  min-height: 100dvh;
+  max-width: 360px;
+  margin: 0 auto;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  text-align: center;
+  color: var(--brand-700);
+}

@@ -1,3 +1,4 @@
+import { RETRY_MESSAGE } from '../api/error';
 import { SafeForm } from '../components/SafeForm';
 import { FormEvent, useEffect, useState } from 'react';
 import { ScreenShell } from '../components/ScreenShell';
@@ -41,7 +42,7 @@ export function VerifyCode({ route }: { route: Extract<Route, { name: 'verify' }
     if (sent) return;
     void sendCode(purpose, method, contact).then((r) => {
       if (r.ok) setSent(r.sent);
-      else showToast(r.message ?? '인증코드를 보내지 못했어요.', 'info');
+      else showToast(r.message ?? RETRY_MESSAGE, 'info');
     });
   }, [sent, purpose, method, contact, showToast]);
 
@@ -77,7 +78,7 @@ export function VerifyCode({ route }: { route: Extract<Route, { name: 'verify' }
       } else if (result.reason === 'expired' || result.reason === 'no_code') {
         setMessage('유효시간이 지났어요. 인증코드를 다시 받아 주세요.');
       } else if (result.reason === 'network' || result.reason === 'error') {
-        setMessage(result.message ?? '인증코드를 확인하지 못했어요. 잠시 후 다시 시도해 주세요.');
+        setMessage(result.message ?? RETRY_MESSAGE);
       } else {
         setLocked(true);
         setMessage('입력 횟수를 초과했어요. 인증코드를 다시 받아 주세요.');
@@ -105,7 +106,7 @@ export function VerifyCode({ route }: { route: Extract<Route, { name: 'verify' }
       setMessage(
         joined.reason === 'duplicate'
           ? '이미 가입된 계정이에요. 로그인 화면에서 로그인해 주세요.'
-          : joined.message ?? '회원가입을 완료하지 못했어요. 잠시 후 다시 시도해 주세요.',
+          : joined.message ?? RETRY_MESSAGE,
       );
       return;
     }
@@ -125,7 +126,7 @@ export function VerifyCode({ route }: { route: Extract<Route, { name: 'verify' }
     const next = await sendCode(purpose, method, contact);
     setResending(false);
     if (!next.ok) {
-      showToast(next.message ?? '인증코드를 보내지 못했어요.', 'info');
+      showToast(next.message ?? RETRY_MESSAGE, 'info');
       return;
     }
     setSent(next.sent);
