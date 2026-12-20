@@ -4,13 +4,14 @@ import { saveSettings, ProfileSettingsRequest } from '../api/profile';
 import { ScreenShell } from '../components/ScreenShell';
 import { BellButton, BottomNav } from '../components/TripParts';
 import { ChoiceChips, Switch } from '../components/WorldParts';
+import { TastePicker } from '../components/TastePicker'; // 취향 칸 통일
 import { toVisibility, VISIBILITY_LABEL, VISIBILITY_OPTIONS, type Visibility } from '../components/ProfileInfo';
 import { checkWhite, palette, shieldCheck, sliders } from '../components/icons';
 import { ACCENT_PALETTES, isCustomAccent, paletteOf, swatchGradient } from '../lib/accent';
 import { useAppState } from '../lib/appState';
 import { Route, useNav } from '../lib/navigation';
 import { logout } from '../api/auth';
-import { KEYWORD_OPTIONS, Profile, TASTE_OPTIONS, useWorld } from '../lib/worldStore';
+import { Profile, useWorld } from '../lib/worldStore'; // 취향 칸 통일: 취향 목록 · 개수 제한은 TastePicker 로 옮김
 
 /** Mobile 22 (두 번째 프레임) · 세부 설정 — 여행 취향 · 공개 범위 · 대화 보관 */
 export function Settings({ route }: { route: Extract<Route, { name: 'settings' }> }) {
@@ -68,7 +69,7 @@ export function Settings({ route }: { route: Extract<Route, { name: 'settings' }
     if (patch.autosave !== undefined) server.noteAutoSave = patch.autosave;
     void persist(server, { privacy: { ...profile.privacy, ...patch } }, { privacy: profile.privacy });
   };
-  const toggleTaste = (t: string) => {
+  const toggleTaste = (t: string) => { // 취향 칸 통일: 개수 제한은 TastePicker 가 먼저 막음
     const tastes = toggle(profile.tastes, t);
     void persist({ preferences: tastes }, { tastes }, { tastes: profile.tastes });
   };
@@ -92,23 +93,12 @@ export function Settings({ route }: { route: Extract<Route, { name: 'settings' }
           <img src={sliders} alt="" width={22} height={22} />
           여행 취향 수정
         </h2>
-        <div className="settings-box">
-          <ChoiceChips
-            label="여행 취향 (여러 개 선택)"
-            options={TASTE_OPTIONS}
-            selected={profile.tastes}
-            variant="soft"
-            onToggle={toggleTaste}
-          />
-          <ChoiceChips
-            label="여행 키워드 (여러 개 선택)"
-            options={KEYWORD_OPTIONS}
-            selected={profile.keywords}
-            variant="soft"
-            onToggle={toggleKeyword}
-          />
-        </div>
-        <p className="form-help">고른 취향은 바로 저장되고 프로필에 보여요. 선택 {profile.tastes.length + profile.keywords.length}개</p>
+        <TastePicker tastes={profile.tastes} keywords={profile.keywords} onToggleTaste={toggleTaste} onToggleKeyword={toggleKeyword} />{/* 취향 칸 통일: 모임 만들기 · 인연 취향 검색과 같은 칸 */}
+        <p className="form-help taste-help">{/* 취향 개수 제한: "보여요." 뒤에서 줄 바꿈 · 고른 수는 위 작은 제목으로 옮김 */}
+          고른 취향은 바로 저장되고 프로필에 보여요.
+          <br />
+          인연에서 모임을 찾을 때와 같은 취향이에요.
+        </p>
       </section>
 
       <section aria-labelledby="privacy-title" ref={privacyRef}>

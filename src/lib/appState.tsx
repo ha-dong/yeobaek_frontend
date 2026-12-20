@@ -37,7 +37,7 @@ interface AppState {
   setSignupDraft: (patch: Partial<SignupDraft>) => void;
   clearSignupDraft: () => void;
   toast: Toast | null;
-  showToast: (message: string, tone?: Toast['tone']) => void;
+  showToast: (message: string, tone?: Toast['tone'], duration?: number) => void; // 취향 개수 제한: 보이는 시간(ms) 추가
 }
 
 const AppStateContext = createContext<AppState | null>(null);
@@ -52,10 +52,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, []);
   const clearSignupDraft = useCallback(() => setDraft(emptySignupDraft), []);
 
-  const showToast = useCallback((message: string, tone: Toast['tone'] = 'info') => {
+  const showToast = useCallback((message: string, tone: Toast['tone'] = 'info', duration = 3200) => { // 취향 개수 제한
     window.clearTimeout(timer.current);
     setToast({ id: Date.now(), message, tone });
-    timer.current = window.setTimeout(() => setToast(null), 3200);
+    timer.current = window.setTimeout(() => setToast(null), duration);
   }, []);
 
   const value = useMemo(

@@ -6,6 +6,7 @@
  * ⚠️ 서버가 없어서 다른 여행자는 실제 사람이 아닌 Figma에 그려진 예시 참여자입니다.
  *    모임 참여·대화도 이 브라우저 안에서만 기록되고, 다른 사람에게 전달되지 않습니다.
  */
+import { TASTE_ACTIVITIES, TASTE_MOODS } from './tastes'; // 취향 통일
 import type { Visibility } from '../components/ProfileInfo';
 import { createContext, ReactNode, useCallback, useContext, useMemo, useState } from 'react';
 import type { LatLng } from '../map';
@@ -96,6 +97,7 @@ export interface ChatMessage {
   text: string;
   time: string; // HH:MM
   edited?: boolean; // 메세지 수정 여부 → (수정) 표시
+  image?: string; // 채팅 사진 추가: 있으면 글 대신 사진
 }
 
 interface WorldData {
@@ -158,15 +160,9 @@ const SAMPLE_CHATS: Record<string, ChatMessage[]> = {
   ],
 };
 
-export const TASTE_OPTIONS = [
-  '힐링', '풍경', '식도락', '디저트', '물멍', '로컬', '카페', '쇼핑', '휴양', '캠핑', '축제', '가성비',
-  '어드벤처', '팝업', '공연', '호캉스', '자연', '사진', '기념품', '숙소', '가족', '커플', '친구', '나홀로',
-];
-
-export const KEYWORD_OPTIONS = [
-  '평온한', '계획적인', '평화로운', '활발한', '여유로운', '재밌는', '무계획의', '회복되는', '조용한',
-  '나즈막한', '체계적인', '가벼운', '로컬적인', '활기찬', '체험하는',
-];
+// 취향 통일: 프로필 취향 24개 · 키워드 15개 → 인연(모임)과 같은 13개 (lib/tastes.ts 한 곳에서 관리)
+export const TASTE_OPTIONS: readonly string[] = TASTE_ACTIVITIES; // 여행 취향 9개
+export const KEYWORD_OPTIONS: readonly string[] = TASTE_MOODS; // 여행 키워드 4개 (화면엔 여유 · 활기찬 · 즉흥 · 계획)
 
 function defaultWorld(): WorldData {
   return {

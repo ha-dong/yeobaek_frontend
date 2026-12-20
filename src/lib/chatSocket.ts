@@ -8,7 +8,7 @@ import type { ServerChatMessage } from '../api/chat'; // 서버 메시지 한 �
 
 /** 서버가 보내는 소식 한 건 (백엔드 ChatEventDTO 와 칸 이름이 같아야 값이 들어옴) */
 export interface ChatEvent {
-  type: 'MESSAGE' | 'ERROR' | 'EDIT'; // MESSAGE: 새 글 · 입장 안내 / ERROR: 내가 보낸 게 실패 / EDIT: 메세지 수정 (2단계부터 READ 등 추가)
+  type: 'MESSAGE' | 'ERROR' | 'EDIT' | 'STATUS'; // MESSAGE: 새 글 · 입장 안내 / ERROR: 내가 보낸 게 실패 / EDIT: 메세지 수정 / STATUS: 모임 상태 바뀜 (모임 마감 채팅 막기)
   togetherId: number; // 어느 모임 소식인지 → 지금 열린 대화방과 비교
   togetherTitle: string | null; // //추가 [채팅 알림] 모임 이름 (MESSAGE 일 때) → 대화방 밖 알림 배너 첫 줄 (ChatBanner)
   hostId?: number | null; // //추가 [입장 알림] 모임장 회원 번호 (MESSAGE 일 때) → 내가 모임장이면 입장 안내를 알림으로 (ChatBanner)
@@ -16,6 +16,7 @@ export interface ChatEvent {
   tempId: string | null; // 내가 보낼 때 붙인 임시 번호 → "전송 중" 말풍선과 짝 맞춤
   reason: string | null; // ERROR 일 때 이유 (ended · invalid · not_member …)
   error: string | null; // ERROR 일 때 화면 문구
+  togetherStatus?: 'open' | 'close' | 'ended' | null; // 모임 마감 채팅 막기: STATUS 일 때 바뀐 모임 상태
 }
 
 type Listener<T> = (value: T) => void; // 소식을 받을 함수 모양

@@ -11,7 +11,8 @@ export interface ServerChatMessage { // 서버가 보내는 메시지 한 개 (�
   senderAvatarUrl?: string | null; // //추가 [알림] 보낸 사람 프로필 사진 (/api/files/번호), 없으면 null → 배너 · 종 시트 동그라미
   senderRole: 'host' | 'member' | null; // 모임장이면 "· 모임장" 표시, 나간 사람이면 null
   message: string; // 내용
-  messageType: 'TEXT' | 'NOTICE'; // NOTICE = "OO님이 들어왔어요." 안내
+  messageType: 'TEXT' | 'NOTICE' | 'IMAGE'; // NOTICE = "OO님이 들어왔어요." 안내 · IMAGE = 사진 // 채팅 사진 추가
+  imageUrl?: string | null; // 채팅 사진 추가: 사진 메세지면 사진 주소, 아니면 null
   createdDatetime: string; // 보낸 시각 "2026-12-01T19:05:00" (시간대 표시 없음, 예전 서버용)
   createdAt?: string; // //추가 [④-1] 보낸 시각 + 시간대 "2026-12-01T19:05:00+09:00" (백엔드 ChatMessageDTO.getCreatedAt) → 말풍선 옆 "19:05"
   updatedAt?: string | null; // 메세지 수정 시각 (수정 안 했으면 null)
@@ -56,6 +57,18 @@ export async function sendChatMessage(togetherId: number, message: string): Prom
   }
 }
 
+/** 채팅 사진 추가: 사진 한 장 보내기 → 저장된 사진 메세지 (다른 참여자에게는 웹소켓으로) */
+export async function sendChatPhoto(togetherId: number, photo: Blob): Promise<{ ok: true; message: ServerChatMessage } | Fail> {
+  const form = new FormData();
+  form.append('file', photo, 'chat-photo.jpg');
+  try {
+    const { data } = await ajax.post(`/together/${togetherId}/chat/photos`, form);
+    return { ok: true, message: data as ServerChatMessage };
+  } catch (error) {
+    return fail(error); // 409 끝난 모임 · 400 사진 아님/5MB 초과
+  }
+}
+
 /** 메세지 수정 → 수정된 메세지 (다른 참여자에게는 웹소켓 EDIT 로 전달) */
 export async function editChatMessage(togetherId: number, messageId: number, message: string): Promise<{ ok: true; message: ServerChatMessage } | Fail> {
   try {
@@ -76,5 +89,6 @@ export function toChatMessage(m: ServerChatMessage, myId: number | null): ChatMe
     text: m.message, // 내용
     time: chatTime(m), // //수정 글자 자르기(slice) → chatTime: 시간대를 지정해서 "19:05" 만들기
     edited: Boolean(m.updatedAt), // 메세지 수정 여부
+    image: m.imageUrl ?? undefined, // 채팅 사진 추가
   };
 }

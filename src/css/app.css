@@ -4927,6 +4927,57 @@ button.rail-card:hover {
   flex: 1;
 }
 
+/* 모임 날짜 달력: 날짜 목록(select) 자리에 들어가는 "📅 12.20 일" 버튼 */
+.time-fields .meet-date {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 14px;
+  color: var(--brand-600);
+  text-align: left;
+  cursor: pointer;
+}
+.time-fields .meet-date.is-empty {
+  color: var(--placeholder, #8fb0cc);
+}
+/* 모임 날짜 달력: 시간 칸 아래에 펼쳐지는 달력 상자 */
+.meet-calendar {
+  padding: 12px;
+  border: 1px solid var(--brand-300);
+  border-radius: 18px;
+  background: #ffffff;
+}
+.calendar-day.is-trip { /* 내 여행 날짜 (고를 수는 아무 날이나) */
+  background: var(--mist-100);
+  border-radius: 10px;
+}
+.calendar-day.is-today:not(.is-edge) {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.meet-calendar-legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 11px;
+  color: var(--brand-600);
+}
+.meet-calendar-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--mist-100);
+  border: 1px solid var(--brand-300);
+}
+
 .time-fields input {
   width: 56px;
   font-family: var(--font-num);
@@ -5279,10 +5330,49 @@ button.rail-card:hover {
   font-weight: 700;
   color: var(--brand-700);
 }
+/* 채팅 사진 추가: 사진 말풍선 (크기 고정 → 사진이 늦게 떠도 목록이 안 밀림) */
+.bubble-photo {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--sky-150);
+  cursor: zoom-in;
+}
+.bubble-photo:disabled {
+  cursor: default;
+}
+.bubble-photo img {
+  display: block;
+  width: 180px;
+  height: 180px;
+  object-fit: cover;
+}
 .bubble-menu-backdrop { /* 메뉴 바깥 누르면 닫기 (투명) */
   position: fixed;
   inset: 0;
   z-index: 30;
+}
+/* 모임 마감 채팅 막기: 입력칸 위 "모임이 마감 되었습니다" 안내 */
+.chat-closed {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--sky-150);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--brand-700);
+}
+.chat-content .chat-closed {
+  margin-top: auto; /* 입력칸과 같이 화면 아래쪽 */
+}
+.chat-content .chat-closed + .chat-input {
+  margin-top: 0;
+}
+.chat-input input:disabled {
+  cursor: not-allowed;
 }
 .chat-editing { /* "메시지 수정 중 ×" 줄 */
   display: flex;
@@ -6422,6 +6512,59 @@ button.rail-card:hover {
 /* Mobile 22 여행 취향 수정: 취향 칩과 키워드 칩 사이도 다른 줄과 같은 간격(8px) */
 .settings-box .choice-chips + .choice-chips {
   margin-top: 8px;
+}
+
+/* 취향 칸 정렬: 여행 취향 수정 칩을 같은 크기 격자로 (취향 9개 = 3칸 × 3줄, 키워드 4개 = 4칸 × 1줄) */
+.taste-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px; /* 칸 키우기: 12px → 10px */
+  padding: 18px 14px;
+}
+.taste-box-title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--brand-600);
+}
+.taste-box .choice-chips + .taste-box-title { /* 두 번째 제목 위에 점선으로 묶음 나누기 */
+  margin-top: 4px; /* 칸 키우기: 6px → 4px */
+  padding-top: 14px; /* 16px → 14px */
+  border-top: 1px dashed var(--brand-300);
+}
+.taste-box .choice-chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 92px)); /* 칸 너비를 똑같이 → 줄이 반듯하게 · 칩 키우기: 70px → 92px (좁은 폰에선 알아서 줄어듦) */
+  justify-content: space-evenly; /* 남는 공간을 칸 사이 · 양끝에 고르게 나눔 */
+  column-gap: 8px; /* 칩 키우기: 칩 사이 최소 간격 */
+  row-gap: 10px; /* 칩 키우기: 11px → 10px */
+}
+.taste-box .choice-chips:last-child {
+  grid-template-columns: repeat(4, minmax(0, 68px)); /* 키워드 4개는 한 줄에 · 칩 키우기: 56px → 68px */
+}
+.taste-box .choice-chip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px; /* 칩 키우기: 35px → 38px */
+  padding: 0 4px;
+  font-size: 13px; /* 칩 키우기: 12px → 13px */
+  position: relative; /* 터치 영역 넓히기 */
+  touch-action: manipulation; /* 두 번 탭 확대 대기 없이 바로 선택 */
+  -webkit-tap-highlight-color: transparent; /* 누를 때 회색 번쩍임 없애기 */
+  transition: transform 0.1s;
+}
+.taste-box .choice-chip::after { /* 터치 영역 넓히기: 칩 둘레까지 눌러도 선택 (높이 45px, 옆 칩과는 안 겹침) */
+  content: '';
+  position: absolute;
+  inset: -4px; /* 칩 키우기: 칩이 커져서 둘레는 조금만 (높이 44px, 옆 칩과 안 겹침) */
+}
+.taste-help { /* 취향 개수 제한: 칸 밑 안내 두 줄 */
+  margin-top: 8px;
+  line-height: 1.6;
+}
+.taste-box .choice-chip:active {
+  transform: scale(0.95); /* 누른 칩이 살짝 들어가 바로 알 수 있게 */
 }
 
 /* Mobile 16: 지도를 화면 끝까지 꽉 채우고, 모임 목록은 지도 위에 얹힌 시트로 */
@@ -8191,7 +8334,7 @@ button.map-marker {
   padding: 0 16px;
   border: 1.5px solid transparent; /* 경고일 때만 빨간 테두리 */
   border-radius: 14px;
-  background: #eaf2fd; /* 연한 하늘색 */
+  background: var(--mist-100); /* 모임 칸 테마 색: #eaf2fd(고정 하늘색) → 테마의 연한 바탕색 */
   cursor: text;
 }
 .gather-field.is-invalid {
@@ -8214,14 +8357,14 @@ button.map-marker {
   box-shadow: none;
 }
 .gather-field-input::placeholder {
-  color: #4f7598;
+  color: color-mix(in srgb, var(--brand-600) 80%, #ffffff); /* 모임 칸 테마 색: #4f7598 → 테마 글자색을 조금 옅게 */
   opacity: 1;
 }
 .gather-field-count {
   flex: none;
   font-size: 12px;
   font-family: var(--font-num);
-  color: #6b8bab;
+  color: color-mix(in srgb, var(--brand-600) 65%, #ffffff); /* 모임 칸 테마 색: #6b8bab → 테마 글자색을 더 옅게 (글자 수) */
 }
 
 /* 내용 칸: 글자 · 안내 · 숨은 복사본을 한 칸(grid)에 겹쳐 놓고, 숨은 복사본 높이만큼 칸이 늘어남 */
@@ -8261,7 +8404,7 @@ button.map-marker {
   font-size: 13px;
   letter-spacing: -0.02em; /* 둘째 줄 "(여행 취향 등등)" 까지 한 줄에 들어가게 */
   line-height: 22px;
-  color: #4f7598;
+  color: color-mix(in srgb, var(--brand-600) 80%, #ffffff); /* 모임 칸 테마 색: #4f7598 → 안내 두 줄도 placeholder 와 같은 색 */
   pointer-events: none; /* 안내 위를 눌러도 입력 칸이 눌리게 */
 }
 .gather-field-hint li {
@@ -8841,7 +8984,7 @@ button.empty-day {
 /* //추가 [인연] 취향 검색 시트: 모임 만들기 취향 칸과 같은 알약 모양, 3칸씩 */
 .taste-filter-head {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end; /* 취향 칸 통일: 고른 수 글자를 빼서 "모두 지우기" 만 오른쪽 */
   align-items: center;
   margin-bottom: 10px;
 }
