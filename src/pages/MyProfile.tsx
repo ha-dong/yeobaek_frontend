@@ -12,6 +12,7 @@ import { todayISO } from '../lib/dates';
 import { Route, useNav } from '../lib/navigation';
 import { Trip, tripDates } from '../lib/tripStore';
 import { useWorld } from '../lib/worldStore';
+import { orderTastes, tasteLabel } from '../lib/tastes'; // 취향 통일: 정해진 순서 · 보이는 이름
 
 /** 프로필에서 미리 보여 줄 수첩 수 (나머지는 수첩 모아보기) */
 const NOTEBOOK_PREVIEW = 2;
@@ -103,14 +104,14 @@ export function MyProfile({ route }: { route: Extract<Route, { name: 'profile' }
       <button type="button" className="taste-card" onClick={() => push({ name: 'settings' })} aria-label="나의 여행 취향 — 설정으로 이동">
         <strong>나의 여행 취향</strong>
         <span className="tag-row">
-          {profile.tastes.slice(0, 4).map((t) => (
+          {orderTastes(profile.tastes).slice(0, 4).map((t) => ( // 취향 통일: 13개 순서대로
             <span key={t} className="chip chip-soft">
-              {t}
+              {tasteLabel(t)}
             </span>
           ))}
           {profile.tastes.length === 0 && <span className="taste-empty">취향을 골라 보세요</span>}
         </span>
-        <span className="taste-keywords">{profile.keywords.join(' / ') || '키워드 없음'}</span>
+        <span className="taste-keywords">{orderTastes(profile.keywords).map(tasteLabel).join(' / ') || '키워드 없음'}{/* 취향 통일: 여유 / 즉흥 … */}</span>
       </button>
 
       <div className="section-row notebook-head" ref={notebookRef}>

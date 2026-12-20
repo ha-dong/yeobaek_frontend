@@ -1,6 +1,6 @@
 import { logError, RETRY_MESSAGE, userMessage } from '../api/error';
 import { SafeForm } from '../components/SafeForm';
-import { FormEvent, PointerEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react'; // //수정 useCallback 추가 (메시지 합치기 함수를 한 번만 만듦) · PointerEvent, ReactNode: 메세지 수정용
+import { ChangeEvent, FormEvent, PointerEvent, ReactNode, useCallback, useEffect, useRef, useState } from 'react'; // //수정 useCallback 추가 (메시지 합치기 함수를 한 번만 만듦) · PointerEvent, ReactNode: 메세지 수정용
 import { ScreenShell } from '../components/ScreenShell';
 import { BellButton, BottomNav, BottomSheet, ConfirmDialog } from '../components/TripParts';
 import { chevronRight, menuLines, plusBrand, search, send } from '../components/icons'; // //수정 bookOpen, check → users, chevronRight (참여자 버튼 아이콘)
@@ -10,8 +10,9 @@ import { fromISO, weekday } from '../lib/dates';
 import { Route, useNav } from '../lib/navigation';
 import { fetchTogether, leaveTogether, toGathering } from '../api/together'; // //수정 fetchTogether · toGathering 추가 (참여자 창을 열 때 명단 새로 받기) // //추가 대화방 메뉴의 "모임 나가기" 를 서버에도 알림 → 인원 -1 (전에는 화면 메모리에서만 나갔음)
 // [채팅 시작] 켤 때 아래 2줄의 // 를 지우세요
-import { editChatMessage, fetchChatMessages, sendChatMessage, ServerChatMessage, toChatMessage } from '../api/chat'; // 서버 대화 읽기 · 보내기(연결 끊겼을 때) · 화면 모양으로 바꾸기 (api/chat.ts) · editChatMessage: 메세지 수정
+import { editChatMessage, fetchChatMessages, sendChatMessage, sendChatPhoto, ServerChatMessage, toChatMessage } from '../api/chat'; // 채팅 사진 추가: sendChatPhoto · // 서버 대화 읽기 · 보내기(연결 끊겼을 때) · 화면 모양으로 바꾸기 (api/chat.ts) · editChatMessage: 메세지 수정
 import { isChatConnected, onChatConnection, onChatEvent, sendChat } from '../lib/chatSocket'; // //추가 웹소켓: 연결 상태 · 소식 받기 · 보내기
+import { shrinkPhoto } from '../api/notes'; // 채팅 사진 추가
 import { getSessionUser } from '../lib/session'; // 내 회원 번호 → 내가 보낸 말(오른쪽 말풍선)인지 구분
 // [채팅 끝]
 import { ChatMessage, Gathering, useWorld } from '../lib/worldStore';
@@ -55,6 +56,8 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
   const [editing, setEditing] = useState<ChatMessage | null>(null); // 수정 중인 메세지 (null 이면 보통 보내기)
   const [saving, setSaving] = useState(false); // 수정 저장 중 (중복 저장 방지)
   const draftRef = useRef(''); // 수정 전에 입력칸에 쓰던 글 (수정 끝나면 되돌림)
+  const photoRef = useRef<HTMLInputElement>(null); // 채팅 사진 추가: 숨긴 사진 고르기 칸
+  const [viewing, setViewing] = useState<string | null>(null); // 채팅 사진 추가: 크게 보는 사진
   const joined = g ? world.isJoined(g.id) || g.mine : false;
   // [채팅 시작] //수정 3초 폴링 → 웹소켓(STOMP) 실시간. 처음 열 때 · 다시 연결됐을 때만 REST 로 지난 대화를 받음
   const [serverMessages, setServerMessages] = useState<ChatMessage[]>([]); // 서버에서 받은 대화 (내가 들어온 시각 이후의 것만 옴)
@@ -135,11 +138,13 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
       if (event.tempId) setPending((prev) => prev.filter((m) => m.id !== event.tempId)); // 내 임시 말풍선 치우기 (성공 · 실패 모두)
       if (event.type === 'MESSAGE' && event.chatMessage) mergeMessages([event.chatMessage]); // 새 글 · 입장 안내 → 바로 표시
       if (event.type === 'EDIT' && event.chatMessage) applyEdit(event.chatMessage); // 메세지 수정 → 바로 반영
+      if (event.type === 'STATUS') refreshPeople(); // 모임 마감 채팅 막기: 모임장이 끝냈거나 시간이 지남 → 모임 정보 새로 받기 (ended 면 입력칸 잠김)
       if (event.type === 'ERROR') { // 내가 보낸 게 실패 (끝난 모임 · 300자 초과 …)
         const failed = pendingRef.current.find((m) => m.id === event.tempId); // 실패한 말풍선의 글
         if (failed) setText((t) => t || failed.text); // 입력칸이 비어 있으면 글을 되돌려 줌 → 다시 보내기 쉽게
         logError('메시지 보내기', { reason: event.reason, message: event.error }); // 자세한 내용은 console 에만
         showToast(userMessage(event.reason, event.error), 'error'); // 끝난 모임 · 300자 초과 같은 안내만 서버 문구 그대로
+        if (event.reason === 'ended') refreshPeople(); // 모임 마감 채팅 막기: 화면이 끝난 걸 몰랐으면 지금 맞춤
       }
     });
 
@@ -161,7 +166,7 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
       offEvent();
       offConnection();
     };
-  }, [serverId, joined, mergeMessages, applyEdit, showToast]);
+  }, [serverId, joined, mergeMessages, applyEdit, showToast, refreshPeople]); // 모임 마감 채팅 막기: refreshPeople 추가
   const messages = serverId ? [...serverMessages, ...pending] : g ? world.messagesOf(g.id) : []; // //수정 서버 모임 = 서버 대화 + 전송 중 말풍선, 예시 모임 = 기존 메모리 대화
   // [채팅 끝]
 
@@ -188,6 +193,7 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
 
   if (!g || !joined) return null;
   const me = world.profile.nickname;
+  const ended = g.status === 'ended'; // 모임 마감 채팅 막기: 끝난 모임이면 모임장 · 참여자 모두 입력 불가
   // //추가 참여자 창 목록: 나 + 다른 참여자, 모임장이 맨 앞
   const participants = [
     { key: 'me', memberId: undefined as number | undefined, nickname: me, avatar: world.profile.avatar, host: !!g.mine, joinedAt: g.myJoinedAt },
@@ -210,8 +216,35 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
     draftRef.current = '';
   };
 
+  // 채팅 사진 추가: 사진 한 장 골라 보내기 (줄인 뒤 전송 중 말풍선 → 서버 응답으로 교체)
+  const sendPhoto = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // 같은 사진을 다시 골라도 되게
+    if (!file || !g?.serverId || ended) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('사진 파일만 보낼 수 있어요.', 'error');
+      return;
+    }
+    let photo: Blob;
+    try {
+      photo = await shrinkPhoto(file); // 긴 변 1600px jpg → 서버 5MB 제한 안으로
+    } catch {
+      showToast('사진을 읽지 못했어요. 다른 사진을 골라 주세요.', 'error');
+      return;
+    }
+    const tempId = `p-${Date.now()}`;
+    const preview = URL.createObjectURL(photo);
+    setPending((prev) => [...prev, { id: tempId, author: '__me', text: '사진', image: preview, time: '전송 중' }]);
+    const r = await sendChatPhoto(g.serverId, photo);
+    setPending((prev) => prev.filter((m) => m.id !== tempId));
+    URL.revokeObjectURL(preview);
+    if (r.ok) mergeMessages([r.message]); // 웹소켓으로 또 와도 같은 번호라 한 번만
+    else showToast(r.message ?? '사진을 보내지 못했어요.', 'error');
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    if (ended) return; // 모임 마감 채팅 막기: 끝난 모임은 보내기 · 수정 안 함
     const v = text.trim();
     if (!v) return;
     // 메세지 수정 중이면 새로 보내지 않고 수정 저장
@@ -356,7 +389,8 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
             me={me}
             onAuthor={(a) => push({ name: 'member', memberId: a.memberId, nickname: a.author, gatheringId: g.id })}
             // 메세지 수정: 서버에 저장된 내 메세지만 길게 누르기 가능 (전송 중 · 입장 안내 · 끝난 모임 제외)
-            onLongPress={serverId && g.status !== 'ended' && m.author === '__me' && /^\d+$/.test(m.id) ? (x) => setMenuFor(x.id) : undefined}
+            onLongPress={serverId && g.status !== 'ended' && m.author === '__me' && !m.image && /^\d+$/.test(m.id) ? (x) => setMenuFor(x.id) : undefined} // 채팅 사진 추가: 사진은 수정 메뉴 없음
+            onPhoto={setViewing} // 채팅 사진 추가: 누르면 크게 보기
             menu={
               menuFor === m.id ? (
                 <>
@@ -381,7 +415,7 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
       )}
 
       {/* 메세지 수정 중 안내 (× = 취소) */}
-      {editing && (
+      {editing && !ended && ( // 모임 마감 채팅 막기: 끝나면 수정 중 줄도 숨김
         <div className="chat-editing" role="status">
           <span>메시지 수정 중</span>
           <button type="button" aria-label="수정 취소" onClick={stopEdit}>
@@ -390,15 +424,24 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
         </div>
       )}
 
+      {/* 모임 마감 채팅 막기: 끝난 모임 안내 (입력칸 바로 위) */}
+      {ended && (
+        <p className="chat-closed" role="status">
+          모임이 마감 되었습니다. 채팅이 불가 합니다.
+        </p>
+      )}
+
       <SafeForm className="chat-input" onSubmit={submit}>
-        <button type="button" className="icon-button" aria-label="사진·파일 첨부" onClick={() => showToast('첨부 기능은 서버 연결 후 제공돼요.')}>
+        {/* 채팅 사진 추가: 안내만 띄우던 버튼 → 사진 고르기 */}
+        <button type="button" className="icon-button" aria-label="사진 보내기" disabled={!!editing || ended} onClick={() => (serverId ? photoRef.current?.click() : showToast('사진은 서버 모임에서만 보낼 수 있어요.'))}>
           <img src={plusBrand} alt="" width={20} height={20} />
         </button>
+        <input ref={photoRef} type="file" accept="image/*" hidden onChange={(e) => void sendPhoto(e)} />{/* 채팅 사진 추가: 한 번에 1장 */}
         <label className="sr-only" htmlFor="chat-text">
           메시지
         </label>
-        <input id="chat-text" ref={inputRef} value={text} maxLength={300} placeholder="메시지를 입력해 주세요" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && editing && stopEdit()} />{/* Esc = 수정 취소 */}
-        <button type="submit" className="chat-send" aria-label={editing ? '수정 완료' : '보내기'} disabled={!text.trim() || saving}>{/* 수정 중이면 "수정 완료" */}
+        <input id="chat-text" ref={inputRef} value={ended ? '' : text} maxLength={300} placeholder={ended ? '채팅이 불가 합니다' : '메시지를 입력해 주세요'} disabled={ended} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && editing && stopEdit()} />{/* Esc = 수정 취소 · 모임 마감 채팅 막기: 끝나면 입력칸 잠금 */}
+        <button type="submit" className="chat-send" aria-label={editing ? '수정 완료' : '보내기'} disabled={ended || !text.trim() || saving}>{/* 수정 중이면 "수정 완료" */}
           <img src={send} alt="" width={36} height={36} />
         </button>
       </SafeForm>
@@ -446,13 +489,25 @@ export function GatheringChat({ route }: { route: Extract<Route, { name: 'chat' 
           }}
         />
       )}
+
+      {/* 채팅 사진 추가: 사진 크게 보기 (수첩 사진 보기와 같은 모양) */}
+      {viewing && (
+        <div className="memory-viewer" role="dialog" aria-modal="true" aria-label="채팅 사진" onClick={() => setViewing(null)}>
+          <img src={viewing} alt="" onClick={(e) => e.stopPropagation()} />
+          <div className="memory-viewer-actions" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="btn-small" onClick={() => setViewing(null)}>
+              닫기
+            </button>
+          </div>
+        </div>
+      )}
     </ScreenShell>
   );
 }
 
 // //수정 onAuthor 에 닉네임 대신 메시지 전체를 넘김 → 부르는 쪽이 m.memberId(회원 번호)로 프로필을 열 수 있음
 // onLongPress · menu: 메세지 수정 (수첩 화면에서는 안 씀)
-export function Bubble({ m, me, onAuthor, onLongPress, menu }: { m: ChatMessage; me: string; onAuthor?: (m: ChatMessage) => void; onLongPress?: (m: ChatMessage) => void; menu?: ReactNode }) {
+export function Bubble({ m, me, onAuthor, onLongPress, menu, onPhoto }: { m: ChatMessage; me: string; onAuthor?: (m: ChatMessage) => void; onLongPress?: (m: ChatMessage) => void; menu?: ReactNode; onPhoto?: (url: string) => void }) { // 채팅 사진 추가: onPhoto
   const mine = m.author === '__me';
   // 메세지 수정: 0.5초 이상 누르면 메뉴 (일찍 떼거나 움직이면 취소)
   const timer = useRef<number | null>(null);
@@ -501,6 +556,11 @@ export function Bubble({ m, me, onAuthor, onLongPress, menu }: { m: ChatMessage;
           {m.role ? ` · ${m.role}` : ''}
         </span>
       )}
+      {m.image ? ( // 채팅 사진 추가: 사진 메세지는 글 대신 사진
+        <button type="button" className="bubble-photo" onClick={() => onPhoto?.(m.image as string)} disabled={!onPhoto} aria-label="사진 크게 보기">
+          <img src={m.image} alt="보낸 사진" loading="lazy" />
+        </button>
+      ) : (
       <p
         className={`bubble ${onLongPress ? 'is-pressable' : ''}`}
         {...press}
@@ -511,6 +571,7 @@ export function Bubble({ m, me, onAuthor, onLongPress, menu }: { m: ChatMessage;
         {m.text}
         {m.edited && <span className="bubble-edited"> (수정)</span>}{/* 수정된 메세지 표시 */}
       </p>
+      )}
       {menu}{/* "내용 수정" 메뉴 */}
       <span className="bubble-time">{m.time}</span>
     </li>

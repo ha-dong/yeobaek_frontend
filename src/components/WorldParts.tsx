@@ -82,12 +82,14 @@ export function ChoiceChips<T extends string>({
   onToggle,
   multiple = true,
   variant = 'solid',
+  labelOf = (v) => v, // 취향 통일: 보이는 이름만 바꿀 때 (안 주면 값 그대로)
 }: {
   label: string;
   options: readonly T[];
   selected: readonly T[];
   onToggle: (v: T) => void;
   multiple?: boolean;
+  labelOf?: (v: T) => string;
   /** solid: 선택 시 진한 남색(Mobile 13) · soft: 선택 시 연한 파랑(Mobile 22) */
   variant?: 'solid' | 'soft';
 }) {
@@ -105,7 +107,7 @@ export function ChoiceChips<T extends string>({
             className={`choice-chip ${on ? 'is-on' : ''}`}
             onClick={() => onToggle(o)}
           >
-            {o}
+            {labelOf(o)}
           </button>
         );
       })}
