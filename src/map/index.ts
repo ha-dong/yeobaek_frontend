@@ -8,6 +8,7 @@
 export { MapView } from './core/MapView';
 export type { MapViewProps } from './core/MapView';
 export { resolveProvider, providerForCountry, isInKorea } from './core/region';
+export { currentPosition, lastPosition, startAtMe } from './core/position';
 export { hasKey, DEFAULT_CENTER, DEFAULT_ZOOM, MAP_COLORS } from './core/config';
 /** 공급자 id → 장소 검색기 (지도와 검색은 같은 회사로) */
 export { getSearcher as searcherFor } from './core/engines';

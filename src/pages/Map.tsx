@@ -19,6 +19,7 @@ import { Gathering, useWorld } from '../lib/worldStore';
 import { matchesTastes, TASTES, tasteLabel } from '../lib/tastes'; // //추가 취향 검색 (모임 만들기와 같은 취향 목록) // //수정 tasteLabel 추가 → 디저트를 "후식" 으로 보여 줌
 import {
   cityOf,
+  currentPosition,
   DEFAULT_CENTER,
   isInKorea,
   MapView,
@@ -62,18 +63,6 @@ interface View {
   provider: MapProviderId;
   center: LatLng;
   zoom: number;
-}
-
-/** 브라우저 위치 (실패하면 null). 위치는 이 화면에서만 쓰고 서버로 보내지 않는다 */
-function currentPosition(timeoutMs = 8000): Promise<LatLng | null> {
-  if (!navigator.geolocation) return Promise.resolve(null);
-  return new Promise((resolve) => {
-    navigator.geolocation.getCurrentPosition(
-      (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-      () => resolve(null),
-      { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 5 * 60_000 },
-    );
-  });
 }
 
 /** 두 지점 사이 거리 (m, 대략) */
