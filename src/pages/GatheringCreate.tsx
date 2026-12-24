@@ -120,6 +120,15 @@ export function GatheringCreate() {
   const trip = trips[0];
   // [지도] //수정 주석 해제 : 국내 → 카카오, 해외 → 구글 (카카오 키가 아직 없어서 지금은 둘 다 구글)
   const mapProvider = trip ? mapProviderOf(trip) : 'kakao';
+  const [pickProvider, setPickProvider] = useState<MapProviderId>(mapProvider); // 장소 고르기 지도의 회사 (내가 해외에 있으면 구글)
+  const openPlace = () => {
+    setPickProvider(form.picked?.provider ?? mapProvider);
+    setPlaceOpen(true);
+    if (form.picked) return;
+    void currentPosition().then((me) => {
+      if (me && !isInKorea(me)) setPickProvider('google'); // 카카오 지도는 한국만 그릴 수 있어서 내 위치를 보여 주려면 구글
+    });
+  };
   // 모임 날짜 달력: 오늘부터 아무 날이나 고를 수 있고, 내 여행 날짜는 달력에 옅게 표시만 함
   const tripDays = trip ? tripDates(trip) : [];
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
