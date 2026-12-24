@@ -11,6 +11,14 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/* 페이지 자체는 스크롤되지 않는다. 스크롤은 화면마다 본문(.screen-content) 안에서만 */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 body {
   margin: 0;
   font-family: var(--font-ko);
@@ -68,12 +76,24 @@ img {
 
 /* ------------------------------------------------------------------
  * Stage & screen frame
- *  - 휴대폰 폭: 화면 전체를 사용, 가짜 상태 표시줄/홈 인디케이터 숨김
- *  - 넓은 화면: Figma 프레임(402 × 874)처럼 가운데 미리보기
+ *  - 휴대폰: 화면 전체를 사용, 가짜 상태 표시줄/홈 인디케이터 숨김
+ *  - PC: Figma 프레임(402 × 874)처럼 가운데 미리보기. 창이 낮으면 창 높이에 맞춘다
+ *  - 높이는 항상 화면 높이로 고정 → 상단 바와 하단 탭은 제자리, 본문만 스크롤
+ *    (dvh: 휴대폰 브라우저의 주소창이 접히고 펴져도 보이는 높이에 맞춘다)
  * ------------------------------------------------------------------ */
+:root {
+  --page-x: 24px; /* 본문 좌우 여백 */
+}
+
+@media (max-width: 374px) {
+  :root {
+    --page-x: 16px; /* 폭이 좁은 휴대폰 */
+  }
+}
+
 .app-stage {
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
   display: flex;
   justify-content: center;
 }
@@ -90,14 +110,13 @@ img {
 
   position: relative;
   width: 100%;
-  max-width: 402px;
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   background: var(--surface, #ffffff); /* 컬러 조합을 고르면 아주 옅은 바탕 톤 */
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 
 .surface-mist {
@@ -152,21 +171,22 @@ img {
   display: none;
 }
 
-@media (min-width: 481px) {
+@media (min-width: 481px) and (min-height: 600px) {
   body {
     background: #eef2f7;
   }
 
   .app-stage {
-    padding: 32px 16px;
-    align-items: flex-start;
+    padding: 16px;
+    align-items: center;
   }
 
   .screen {
-    min-height: 874px;
+    max-width: 402px;
+    max-height: 874px;
+    transform: translateZ(0); /* 시트 · 전체 지도(position: fixed)도 이 프레임 안에 뜨게 */
     border: 1px solid var(--frame-border);
     border-radius: var(--radius-frame);
-    overflow: hidden;
     padding: 0;
     box-shadow: 0 24px 60px rgba(15, 23, 42, 0.08);
   }
@@ -268,6 +288,14 @@ img {
   outline: none;
 }
 
+/* 긴 제목(모임 이름 · 여행 이름)이 두 줄로 넘쳐 상단 바를 벗어나지 않게 */
+.nav-title,
+.nav-subtitle {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .nav-more-wrap {
   position: relative;
 }
@@ -305,11 +333,35 @@ img {
  * Content
  * ------------------------------------------------------------------ */
 .screen-content {
+  position: relative; /* 안쪽 absolute 요소가 본문과 함께 스크롤되게 */
   flex: 1;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto; /* 내용이 화면보다 길면 여기서만 스크롤 */
   display: flex;
   flex-direction: column;
   gap: 18px;
-  padding: 16px 24px 24px;
+  padding: 16px var(--page-x) 24px;
+}
+
+.screen-content > * {
+  flex-shrink: 0; /* 높이가 고정돼도 내용이 눌려 줄어들지 않게 */
+}
+
+/* 휴대폰 앱처럼 본문 스크롤 막대는 숨긴다 (PC에서 막대가 본문 폭을 차지하지 않게) */
+.screen-content {
+  scrollbar-width: none;
+}
+
+.screen-content::-webkit-scrollbar {
+  display: none;
+}
+
+/* 아이폰은 글자가 16px보다 작은 입력칸을 누르면 화면을 확대한다 → 아이폰에서만 16px */
+@supports (-webkit-touch-callout: none) {
+  .screen :is(input:not([type='checkbox'], [type='radio'], [type='range']), textarea, select) {
+    font-size: 16px !important;
+  }
 }
 
 .stack-6 {
@@ -855,12 +907,6 @@ img {
   padding: 48px 28px 24px;
 }
 
-@media (min-width: 481px) {
-  .onboarding-content {
-    min-height: 790px;
-  }
-}
-
 .onboarding-intro {
   display: flex;
   flex-direction: column;
@@ -1150,6 +1196,11 @@ img {
   z-index: 50;
 }
 
+/* 하단 탭이 있는 화면에서는 탭을 가리지 않게 그 위에 */
+.app-stage:has(.has-bottom-nav) ~ .toast-host {
+  bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
 .toast {
   max-width: 360px;
   padding: 12px 16px;
@@ -1434,9 +1485,15 @@ img {
   }
 }
 
-@media (min-width: 481px) {
+@media (min-width: 481px) and (min-height: 600px) {
   .chat-banner-host {
-    top: 72px; /* 넓은 화면: 휴대폰 틀(위 여백 32px) 안, 가짜 상태 표시줄 아래 */
+    top: calc(max(16px, (100dvh - 874px) / 2) + 42px); /* PC: 휴대폰 틀 안, 가짜 상태 표시줄 아래 */
+  }
+  .toast-host {
+    bottom: calc(max(16px, (100dvh - 874px) / 2) + 46px);
+  }
+  .app-stage:has(.has-bottom-nav) ~ .toast-host {
+    bottom: calc(max(16px, (100dvh - 874px) / 2) + 130px);
   }
 }
 
@@ -1470,13 +1527,12 @@ img {
 
 /* 하단 탭 바 (Figma "Bottom navigation" 80px) */
 .bottom-nav {
-  position: sticky;
-  bottom: 0;
+  position: relative; /* 본문만 스크롤되므로 항상 화면 맨 아래에 있다 */
   z-index: 5;
   display: flex;
   align-items: center;
-  height: 80px;
-  padding: 6px 12px 0;
+  height: calc(80px + env(safe-area-inset-bottom));
+  padding: 6px 12px env(safe-area-inset-bottom);
   border-top: 1px solid var(--brand-300);
   background: #ffffff;
   flex-shrink: 0;
@@ -1507,13 +1563,22 @@ img {
   font-weight: 700;
 }
 
-@media (max-width: 480px) {
-  .has-bottom-nav .bottom-nav {
-    padding-bottom: env(safe-area-inset-bottom);
-    height: calc(80px + env(safe-area-inset-bottom));
+.has-bottom-nav {
+  padding-bottom: 0; /* 아래 여백은 탭 바가 가진다 */
+}
+
+/* 가로로 눕힌 휴대폰처럼 높이가 낮을 때: 위아래 바를 얇게 */
+@media (max-height: 480px) {
+  .nav-bar {
+    height: 48px;
   }
-  .has-bottom-nav {
-    padding-bottom: 0;
+  .bottom-nav {
+    height: calc(56px + env(safe-area-inset-bottom));
+    padding-top: 2px;
+  }
+  .bottom-tab {
+    height: 50px;
+    gap: 2px;
   }
 }
 
@@ -1523,7 +1588,7 @@ img {
   color: #ffffff;
 }
 
-@media (min-width: 481px) {
+@media (min-width: 481px) and (min-height: 600px) {
   .has-bottom-nav .home-safe-area {
     height: 38px;
   }
@@ -2116,8 +2181,7 @@ button.chip {
 
 .sheet {
   width: 100%;
-  max-width: 402px;
-  max-height: 86vh;
+  max-height: 86%;
   display: flex;
   flex-direction: column;
   border-radius: 24px 24px 0 0;
@@ -3220,7 +3284,7 @@ button.chip {
   color: var(--select, var(--brand-700));
 }
 
-/* //추가 화면 가득 지도 (GatheringPlacePicker) : 휴대폰에서는 화면 전체, PC 에서는 앱 폭(402px) 가운데 */
+/* //추가 화면 가득 지도 (GatheringPlacePicker) : 휴대폰에서는 화면 전체, PC 에서는 휴대폰 틀 안 */
 .place-full {
   position: fixed;
   inset: 0;
@@ -3228,8 +3292,6 @@ button.chip {
   display: flex;
   flex-direction: column;
   width: 100%;
-  max-width: 402px;
-  margin: 0 auto;
   background: #ffffff;
   box-shadow: 0 0 40px rgba(15, 23, 42, 0.18);
 }
@@ -5001,19 +5063,8 @@ button.rail-card:hover {
 }
 
 /* //추가 대화방(Mobile 19) 화면 높이 고정 → 메시지가 많아지면 화면이 늘어나지 않고 대화 목록만 안에서 스크롤 */
-.screen[data-frame='Mobile 19 Group Chat'] {
-  height: 100dvh;
-  min-height: 0;
-  overflow: hidden;
-}
-
-@media (min-width: 481px) {
-  .screen[data-frame='Mobile 19 Group Chat'] {
-    height: 874px; /* 데스크톱 미리보기 프레임 높이 */
-  }
-}
-
 .screen[data-frame='Mobile 19 Group Chat'] .chat-content {
+  position: static; /* 참여자 명단 창을 화면 틀(.screen) 기준으로 띄운다 */
   min-height: 0;
   overflow: hidden;
   padding-bottom: 12px; /* 입력칸을 아래로 (기본 24px) */
@@ -5021,11 +5072,6 @@ button.rail-card:hover {
 
 .screen[data-frame='Mobile 19 Group Chat'] .chat-content > :not(.chat-list) {
   flex-shrink: 0; /* 안내 상자 · 버튼 · 입력칸은 줄어들지 않음 */
-}
-
-.screen[data-frame='Mobile 16 Connections'] .sheet-backdrop.is-center,
-.screen[data-frame='Mobile 19 Group Chat'] .sheet-backdrop.is-center {
-  position: absolute; /* 대화방 알림 · 메뉴 창, 인연 취향 찾기 창: 브라우저 창이 아니라 휴대폰 화면 가운데 */
 }
 
 .screen[data-frame='Mobile 19 Group Chat'] .nav-bar {
@@ -5916,7 +5962,7 @@ button.rail-card:hover {
 }
 
 .sheet:has(.assistant-list) {
-  height: 86vh;
+  height: 86%;
 }
 
 /* ------------------------------------------------------------------
@@ -6577,8 +6623,8 @@ button.rail-card:hover {
   --panel-peek: 236px;
   position: relative;
   flex: 1;
-  min-height: 540px;
-  margin: 0 -24px;
+  min-height: 320px; /* 낮은 화면에서도 지도와 탭 바가 한 화면에 들어오게 */
+  margin: 0 calc(var(--page-x) * -1);
   overflow: hidden;
 }
 
@@ -7161,13 +7207,6 @@ button.map-marker {
    다른 화면에는 적용되지 않는 전용 스타일
    ===================================================== */
 
-/* 화면 자체를 뷰포트 높이에 맞춤 */
-.screen[data-frame='Mobile 13 AI Nearby Recommendations'] {
-  height: 100dvh;
-  min-height: 0;
-  overflow: hidden;
-}
-
 /* 기존 screen-content 여백 제거 */
 .screen[data-frame='Mobile 13 AI Nearby Recommendations']
 .nearby-content {
@@ -7349,26 +7388,10 @@ button.map-marker {
   flex-shrink: 0;
 }
 
-/* 데스크톱 미리보기 프레임 */
-@media (min-width: 481px) {
-  .screen[data-frame='Mobile 13 AI Nearby Recommendations'] {
-    height: 874px;
-    min-height: 0;
-  }
-}
-
-
 /* ==================================================
    Mobile 13 - 여행 일정 확인
    인연(MapPage) 화면과 동일한 지도 + 하단 패널
    ================================================== */
-
-/* 해당 화면만 높이를 고정 */
-.screen[data-frame='Mobile 13 AI Nearby Recommendations'] {
-  height: 100dvh;
-  min-height: 0;
-  overflow: hidden;
-}
 
 /* 기본 콘텐츠 여백 제거 */
 .screen[data-frame='Mobile 13 AI Nearby Recommendations']
@@ -7541,14 +7564,6 @@ button.map-marker {
 .recommend-stage.is-expanded .map-zoom {
   opacity: 0;
   pointer-events: none;
-}
-
-/* 데스크톱 Figma 미리보기 */
-@media (min-width: 481px) {
-  .screen[data-frame='Mobile 13 AI Nearby Recommendations'] {
-    height: 874px;
-    min-height: 0;
-  }
 }
 
 /* 작은 모바일 화면 */
@@ -7990,8 +8005,8 @@ button.map-marker {
 
 /* 화면 위쪽까지 끌어올린 큰 시트 */
 .sheet.is-tall {
-  height: calc(100dvh - 24px);
-  max-height: calc(100dvh - 24px);
+  height: calc(100% - 24px);
+  max-height: calc(100% - 24px);
 }
 
 .sheet.is-tall .sheet-body {
@@ -8060,7 +8075,7 @@ button.map-marker {
 }
 
 .place-picker-search .place-search-list {
-  max-height: 46vh;
+  max-height: 46dvh;
   margin-top: 8px;
   border-radius: 20px;
 }
@@ -8592,8 +8607,8 @@ button.map-marker {
 }
 
 .memory-viewer img {
-  max-width: min(100%, 402px);
-  max-height: 70vh;
+  max-width: 100%;
+  max-height: 70%;
   border-radius: 14px;
   object-fit: contain;
 }

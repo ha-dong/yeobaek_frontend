@@ -26,7 +26,8 @@ interface ScreenShellProps {
 }
 
 /**
- * 모든 화면의 공통 틀: 상태 표시줄(데스크톱 미리보기에서만) + 내비게이션 + 본문 + 홈 인디케이터.
+ * 모든 화면의 공통 틀: 상태 표시줄(데스크톱 미리보기에서만) + 내비게이션 + 본문 + 하단 탭 + 홈 인디케이터.
+ * 높이는 기기 화면에 고정되고 본문(main)만 스크롤되므로, 하단 탭은 항상 화면 맨 아래에 있습니다.
  * 실제 휴대폰 화면 폭에서는 기기의 상태 표시줄을 쓰므로 가짜 상태 표시줄을 숨깁니다.
  */
 export function ScreenShell({
@@ -46,12 +47,13 @@ export function ScreenShell({
   style,
 }: ScreenShellProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const contentRef = useRef<HTMLElement>(null);
   const status = statusIcons[tone];
 
   useEffect(() => {
     // 화면이 바뀌면 스크린리더 사용자를 위해 제목으로 초점을 옮긴다.
     headingRef.current?.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
+    if (contentRef.current) contentRef.current.scrollTop = 0; // 스크롤은 본문 안에서만 일어난다
   }, [frame]);
 
   return (
@@ -84,7 +86,7 @@ export function ScreenShell({
         </header>
       )}
 
-      <main className={`screen-content ${contentClassName ?? ''}`}>{children}</main>
+      <main ref={contentRef} className={`screen-content ${contentClassName ?? ''}`}>{children}</main>
 
       {bottomNav}
 
