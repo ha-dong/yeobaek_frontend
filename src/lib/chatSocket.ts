@@ -26,6 +26,8 @@ let client: Client | null = null; // 연결 하나 (앱 전체 공용)
 let connected = false; // 지금 연결돼 있는지
 
 function socketUrl(): string { // ws://localhost:5173/api/ws → Vite 프록시(ws: true)가 서버 10000 으로 이어 줌
+  // 배포에서는 화면(Vercel)과 서버(Render) 주소가 달라서 서버로 바로 연결 (예: wss://서버주소/api/ws)
+  if (import.meta.env.VITE_CHAT_WS_URL) return import.meta.env.VITE_CHAT_WS_URL;
   const scheme = window.location.protocol === 'https:' ? 'wss' : 'ws'; // 배포(https)면 암호화된 wss
   return `${scheme}://${window.location.host}/api/ws`;
 }
